@@ -1,0 +1,722 @@
+# 不動産仲介業務支援アプリ v1.0 実装手順
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** 仲介会社の営業担当が、お客さんの管理・次にやること・初期費用の計算・申込みまでを1つのアプリで回せる v1.0 を作り、本番に出す。
+
+**Architecture:** Laravel（Sail）で中の処理を作り、React を Inertia でつないで画面を作る。ボタンが呼ぶ処理は `app/Actions` に1つずつクラスで置き、コントローラーは入力チェックと Action の呼び出しと画面を返すだけにする。会社ごとのデータは company\_id とグローバルスコープで分け、権限は Policy で確かめる。
+
+**Tech Stack:** PHP 8.3以上 / Laravel 最新の安定版（公式 React スターターキット）/ Inertia / React + TypeScript / shadcn/ui / MySQL 8 / Pest / Mailpit / barryvdh/laravel-dompdf（Noto Sans JP）/ spatie/laravel-backup
+
+**Spec:**（この4つでアプリのすべて。食い違ったら 01 → 02 → 03 の順に優先）
+
+- `docs/01-functional-design.md`（機能設計：何をするか、決まりごと）
+- `docs/02-table-design.md`（テーブル設計：列の名前・型・null・Enum・シーダー）
+- `docs/03-screen-mock.md`（画面モック：画面ごとの図・URL・ボタンの言葉）
+- `docs/04-implementation-plan.md`（この文書）
+
+## Global Constraints
+
+- 画面の文字はすべて日本語。`APP_LOCALE=ja`、`APP_FAKER_LOCALE=ja_JP`、タイムゾーン `Asia/Tokyo`
+- お金は円の整数（int）。float は使わない。率（decimal）を掛けるときは文字列のまま `bcmul` で計算し、`Rounding::apply()` で整数にする
+- 会社のデータには company\_id を付け、`BelongsToCompany` で絞る。ほかの会社のデータは 404、同じ会社で権限がなければ 403
+- 保証会社・固定費用・管理会社は消さずに is\_active で止める
+- applications.answers と disclosure\_documents.content は `encrypted:array`
+- 使えるのは、status が active の社員で、会社の status が active のとき。開発者（is\_developer）は開発者用画面だけ
+- 画面のボタンが呼ぶ処理は Action クラス（`handle()` 1つ）に書く。コントローラーに業務の処理を書かない
+- ステータス変更・履歴・自動のやることは1つのトランザクション。`lockForUpdate()` で今の状態を読み直してから変える
+- 画面の見た目・URL・ボタンの言葉は `03-screen-mock.md` に合わせる。全画面スマホで使える
+- 1つの作業は「テストを書く → 失敗を見る → 作る → 通るのを見る → コミット」。テストは Pest（`sail test`）。日時は `$this->travelTo()` で止める
+- コミットメッセージは日本語で1行
+
+## 決めた値（コードで使う）
+
+| 項目 | 値 |
+| --- | --- |
+| 会社コード | `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` から4文字-4文字。入力は大文字にして前後の空白を取ってから比べる |
+| 申込み URL の鍵 | `Str::random(40)`。期限は発行時刻 ＋ form\_link\_expire\_days 日 |
+| フォームの回数制限 | throttle:30,1 |
+| 急ぎ順の点数 | 期限切れ +50、連絡あり +40、今日 +30、applying・screening・contract +20、明日 +10、last\_action\_at から3日（72時間）以上 +10。`app/Support/UrgencyScore.php` の定数 |
+| 完全削除 | 削除から30日を過ぎたもの。毎日 3:00 に `cases:purge` |
+| バックアップ | 毎日 2:00、14日分 |
+| 初期値の入居日 | 来月の1日 |
+| 申込みの PDF | A4 縦、Noto Sans JP、`storage/fonts/` |
+
+## Review Focus
+
+- URL の ID を書き換えて、ほかの会社や担当外の案件・物件・申込み・見積もり・やること・連絡を開く → ほかの会社は 404、同じ会社の担当外は 403（Task 4・15・17・18・26・28 にテスト）
+- ボタンを2回続けて押す・2人が同時に押す → 履歴も自動のやることも連絡の記録も1つだけ（Task 13・26・29・31 にテスト）
+- 夜遅く（23時台）に開く → 「今日」「期限切れ」は日本時間で決まる（Task 19 にテスト）
+- 期限切れ・作り直し前・送信済み・取り消しの申込み URL を開く → 入力できず「この URL は使えません…」（Task 29 にテスト）
+- 停止された社員や会社が、ログインしたままの画面で操作する → 次のリクエストで止まる（Task 8 にテスト）
+
+## ファイルの地図
+
+| 場所 | 中身 |
+| --- | --- |
+| app/Enums/ | 16個の Enum（02 の 9章） |
+| app/Models/ | 22個のモデル、`Concerns/BelongsToCompany.php` |
+| app/Actions/Company/ | 会社の登録・参加・承認・停止、会社コードの作り直し |
+| app/Actions/Members/ | 社員の承認・報告・権限・停止 |
+| app/Actions/Cases/ | 案件・ステータス・内見日・希望条件・担当者・削除・自動のやること・やること・連絡・定型文 |
+| app/Actions/Costs/ | 見積もりの保存・送った記録 |
+| app/Actions/Applications/ | 申込みまわり |
+| app/Support/ | `JoinCode`、`Audit`、`UrgencyScore`、`HomeQuery`、`InitialCostCalculator`、`CostLine`、`CostMessage`、`TemplateMessage`、`ApplicationText` |
+| app/Policies/ | `UserPolicy`、`CustomerCasePolicy`、`MessagePolicy`、`ApplicationPolicy`、`CostEstimatePolicy` |
+| app/Http/Middleware/ | `EnsureUserCanUseApp`、`EnsureDeveloper` |
+| app/Notifications/ | 6つのメール通知 |
+| config/status\_todos.php | 自動のやることの文言と初期の日数 |
+| resources/js/pages/ | `auth/`、`home/`、`cases/`、`properties/`、`estimates/`、`applications/`、`settings/`、`developer/`、`apply/`、`errors/` |
+| resources/js/components/app/ | 画面で使い回す部品 |
+
+## ① 土台
+
+### Task 1: プロジェクトを作る
+
+**Files:** プロジェクト一式、`.env.example`、`config/app.php`
+
+**Interfaces:**
+
+- Produces: `sail up -d` で動き、`sail test` が通る状態
+
+前提：Docker が動くこと。動かなければここで止めてユーザーに伝える。
+
+- [ ] **Step 1:** `laravel new fudosan-app`（スターターキット React、テスト Pest）。この `docs/` をプロジェクトの `docs/` に置く
+- [ ] **Step 2:** `php artisan sail:install --with=mysql,mailpit`
+- [ ] **Step 3:** `.env` と `.env.example` に `APP_LOCALE=ja`、`APP_FAKER_LOCALE=ja_JP`。`config/app.php` の timezone を `Asia/Tokyo`。`lang/ja` を入れ（`laravel-lang/lang` など）、バリデーションの文言を日本語にする
+- [ ] **Step 4:** `sail up -d && sail npm install && sail npm run build`。http://localhost にログイン画面が出る
+- [ ] **Step 5:** `sail test` が全部 PASS → `git init`、コミット「プロジェクトを作成」
+
+### Task 2: マイグレーション（22テーブル）
+
+**Files:** `database/migrations/`、Test: `tests/Feature/SchemaTest.php`
+
+**Interfaces:**
+
+- Produces: `02-table-design.md` のとおりの22テーブル
+
+作る順番：companies → users に列を足す → blocked\_emails → disclosure\_templates → company\_settings・todo\_deadline\_rules・guarantee\_companies・fixed\_fees・management\_companies → properties → property\_disclosures → customer\_cases → customer\_wishes・case\_assignees・case\_status\_histories → messages → todos → applications → cost\_estimates・cost\_estimate\_items → disclosure\_documents → audit\_logs。消えたときの動き（cascade・null にする・restrict）とユニーク・インデックスは 02 の各表のとおり。書いていない外部キーは restrict。
+
+- [ ] **Step 1: テストを書く**
+
+```
+it('v1の22テーブルが全部ある', function () {
+    foreach (['companies','users','blocked_emails','customer_cases','customer_wishes','case_assignees',
+        'case_status_histories','todos','messages','applications','company_settings','todo_deadline_rules',
+        'guarantee_companies','fixed_fees','management_companies','properties','cost_estimates',
+        'cost_estimate_items','disclosure_templates','property_disclosures','disclosure_documents','audit_logs'] as $t) {
+        expect(Schema::hasTable($t))->toBeTrue("{$t} がない");
+    }
+});
+
+it('users に足した列がある', function () {
+    expect(Schema::hasColumns('users', ['company_id','role','status','is_developer','takken_number',
+        'approved_at','reported_at','reported_by']))->toBeTrue();
+});
+```
+
+- [ ] **Step 2:** `sail test --filter=SchemaTest` → FAIL
+- [ ] **Step 3:** マイグレーションを書く
+- [ ] **Step 4:** `sail artisan migrate:fresh` と `migrate:rollback` がエラーなし → `sail test` PASS → コミット「v1のテーブル22個を作成」
+
+### Task 3: Enum
+
+**Files:** `app/Enums/*.php`（16個）、Test: `tests/Unit/EnumTest.php`
+
+**Interfaces:**
+
+- Produces: すべて `enum X: string` で `label(): string` を持つ（値と表示名は 02 の 9章）。追加で：
+  - `CaseStatus::manualTargets(): array` → hearing・proposal・viewing・moved\_in
+  - `CaseStatus::isActiveStage(): bool` → applying・screening・contract で true
+  - `Rounding::apply(string|int $value): int`（`$value` は小数の文字列も受ける）
+  - `ApplicationStatus::canIssueLink(): bool`（preparing・awaiting\_form・form\_submitted）、`canCancel(): bool`（同じ3つ）
+
+* [ ] **Step 1:** テスト：`CaseStatus::Screening->label() === '審査'`、`manualTargets()` に applying・screening・contract が入っていない、`Rounding` の3つが `'42666.5'` をそれぞれ 42666・42667・42667 に、`'-10.5'`（値引き）を floor で -11 にする
+* [ ] **Step 2:** FAIL → 作る → PASS → コミット「Enumを作成」
+
+### Task 4: モデル・リレーション・会社ごとのスコープ・操作ログ
+
+**Files:** `app/Models/*.php`（22個）、`app/Models/Concerns/BelongsToCompany.php`、`app/Support/Audit.php`、Factory、Test: `tests/Feature/CompanyScopeTest.php`、`tests/Unit/AuditTest.php`
+
+**Interfaces:**
+
+- Produces:
+  - `BelongsToCompany`：ログイン中で company\_id がある人なら `where company_id = その人の company_id` のグローバルスコープ。保存時に company\_id が空なら、`customer_case_id` があればその案件の company\_id、なければログイン中の人の company\_id。ログインしていないとき（シーダー・コマンド・お客さん用フォーム）は絞らない
+  - 付けるモデル：CustomerCase、Todo、Message、Application、CostEstimate、Property、PropertyDisclosure、ManagementCompany、GuaranteeCompany、FixedFee、CompanySetting、TodoDeadlineRule、DisclosureDocument、AuditLog（User・Company・BlockedEmail・DisclosureTemplate には付けない）
+  - `CustomerCase`（SoftDeletes）：`wishes()`、`currentWish()`（latestOfMany）、`assignees()`（belongsToMany User、pivot is\_primary、withTimestamps）、`primaryAssignee(): ?User`、`statusHistories()`（新しい順）、`todos()`、`openTodos()`、`messages()`（occurred\_at の新しい順）、`applications()`、`costEstimates()`、`touchLastAction(): void`（last\_action\_at を今にして保存）
+  - `User`：`company()`、`assignedCases()`、`isAdmin(): bool`、`canUseApp(): bool`（status active かつ（開発者 か 会社が active））
+  - `Company`：`users()`、`admins()`、`setting()`（hasOne）、`deadlineRules()`、`guaranteeCompanies()`、`fixedFees()`、`managementCompanies()`、`properties()`、`customerCases()`
+  - そのほか 02 の外部キーどおりの belongsTo / hasMany。`CostEstimate::items()` は sort\_order 順
+  - casts：Enum の列は Enum、answers・content は `encrypted:array`、items・fields は `array`、decimal は `decimal:2`、date は `immutable_date`、datetime/timestamp は `immutable_datetime`
+  - `Audit::record(string $action, Model $subject, ?User $by = null): void`（company\_id は subject の company\_id か `$by` の company\_id、ip は `request()->ip()`。$by を省くと `auth()->user()`）
+
+* [ ] **Step 1: テストを書く**
+
+```
+it('ほかの会社の案件は見えない', function () {
+    $me = User::factory()->active()->create();
+    CustomerCase::factory()->for($me->company)->count(2)->create();
+    CustomerCase::factory()->count(3)->create();
+    $this->actingAs($me);
+    expect(CustomerCase::count())->toBe(2);
+});
+
+it('やることには案件の会社IDが自動で入る', function () {
+    $case = CustomerCase::factory()->create();
+    $todo = $case->todos()->create(['title' => '審査結果を確認する', 'source' => TodoSource::Manual]);
+    expect($todo->company_id)->toBe($case->company_id);
+});
+
+it('今の希望条件は一番新しい行', function () {
+    $case = CustomerCase::factory()->create();
+    $case->wishes()->create(['budget' => 80000, 'source' => WishSource::Manual, 'created_at' => now()->subDay()]);
+    $case->wishes()->create(['budget' => 85000, 'source' => WishSource::Manual]);
+    expect($case->fresh()->currentWish->budget)->toBe(85000);
+});
+
+it('申込みの入力内容はDBに平文で残らない', function () {
+    $app = Application::factory()->create(['answers' => ['name' => '田中一郎']]);
+    expect(DB::table('applications')->where('id', $app->id)->value('answers'))->not->toContain('田中一郎');
+});
+```
+
+あわせて：`primaryAssignee()` が is\_primary の人、`Audit::record('case.viewed', $case, $user)` で audit\_logs に1行（company\_id・user\_id・subject\_type `customer_case`・subject\_id）。subject\_type は morph map（`Relation::enforceMorphMap`）で `customer_case`・`application`・`company`・`user` にする。
+
+- [ ] **Step 2:** FAIL → 作る → PASS → コミット「モデル、会社ごとのスコープ、操作ログ」
+
+### Task 5: Factory とシーダー
+
+**Files:** `database/factories/*`、`database/seeders/{DisclosureTemplateSeeder,DemoSeeder,DatabaseSeeder}.php`、`config/status_todos.php`、`app/Actions/Company/CreateCompanyDefaults.php`、Test: `tests/Feature/SeederTest.php`
+
+**Interfaces:**
+
+- Produces（後のテストが使う）：`User::factory()->active()`・`->admin()`・`->pending()`・`->suspended()`・`->developer()`、`Company::factory()->active()`・`->pending()`（Company の factory は active を初期値にし、`CreateCompanyDefaults` を呼んで設定と期限のルールも作る）、`CustomerCase::factory()->status(CaseStatus $s)`・`->assignedTo(User $u, bool $primary = true)`、`Todo::factory()->due(string $date)`・`->done()`、`Property::factory()->withManagementCompany(ApplyMethod $m)`、`GuaranteeCompany::factory()->rate(string $rate, ?int $min)`・`->fixed(int $amount)`
+- Produces: `CreateCompanyDefaults::handle(Company $c): void`：company\_settings を初期値（02 の 4章）で1行、todo\_deadline\_rules を `config('status_todos')` の初期の日数で10行
+- `config/status_todos.php` の形（自動のやることの文言はここだけに書く）：
+
+```
+return [
+    // 'キー' => ['rule' => todo_deadline_rules.key, 'titles' => [...], 'days' => 初期の日数, 'unit' => 'days'|'months', 'from' => 'today'|'viewing_date']
+    'hearing'              => ['rule' => 'hearing', 'titles' => ['希望条件を聞く'], 'days' => 1],
+    'proposal'             => ['rule' => 'proposal', 'titles' => ['物件を提案して初期費用の概算を送る'], 'days' => 2],
+    'viewing_schedule'     => ['rule' => 'viewing_schedule', 'titles' => ['内見の日程を決める'], 'days' => 1],
+    'viewing_followup'     => ['rule' => 'viewing_followup', 'titles' => ['内見の感想を聞く'], 'days' => 1, 'from' => 'viewing_date'],
+    'apply_form_email_fax' => ['rule' => 'apply_form', 'titles' => ['申込みフォームのURLを送る'], 'days' => 0],
+    'apply_form_web'       => ['rule' => 'apply_form', 'titles' => ['管理会社の申込みURLを送る'], 'days' => 0],
+    'form_submitted'       => ['rule' => 'form_submitted', 'titles' => ['申込み内容を確認して管理会社に送る'], 'days' => 0],
+    'screening'            => ['rule' => 'screening', 'titles' => ['審査結果を確認する'], 'days' => 3],
+    'contract'             => ['rule' => 'contract', 'titles' => ['初期費用を確定して送る', '重要事項説明の日程を決める'], 'days' => 1],
+    'rejected'             => ['rule' => 'rejected', 'titles' => ['別の物件を提案する'], 'days' => 1],
+    'moved_in'             => ['rule' => 'moved_in', 'titles' => ['入居後の様子を聞く'], 'days' => 1, 'unit' => 'months'],
+];
+```
+
+（rule は10種類。apply\_form\_email\_fax と apply\_form\_web は同じ rule の日数を使う。）
+
+シーダーの中身は `02-table-design.md` の10章のとおり。DisclosureTemplateSeeder は本番でも流す（「標準の賃貸重説」1行）。
+
+- [ ] **Step 1:** テスト：`$this->seed()` のあと、Company が3（active 2・pending 1）、A不動産の案件が14、田中さんが screening で has\_new\_contact true、A不動産の todo\_deadline\_rules が10行、`dev@example.com` が is\_developer
+- [ ] **Step 2:** FAIL → 作る → PASS → `sail artisan migrate:fresh --seed` がエラーなし → コミット「テストデータ」
+
+## ② 会社と社員
+
+### Task 6: 会社を登録する
+
+**Files:** `app/Actions/Company/RegisterCompany.php`、`app/Support/JoinCode.php`、`app/Rules/NotBlockedEmail.php`、`app/Http/Requests/Auth/RegisterCompanyRequest.php`、`app/Http/Controllers/Auth/RegisterController.php`、`app/Notifications/CompanyRegistered.php`、Test: `tests/Feature/Auth/RegisterCompanyTest.php`
+
+**Interfaces:**
+
+- Consumes: `CreateCompanyDefaults`
+- Produces: `RegisterCompany::handle(array $input): User`、`JoinCode::generate(): string`（重ならないまで作り直す）、`JoinCode::normalize(string $s): string`、ルール `NotBlockedEmail`
+- ルート：`GET /register`、`POST /register/company`（スターターキットの登録を置き換える）
+
+1つのトランザクションで：companies（status pending、join\_code）、users（admin・active・メール未認証）、`CreateCompanyDefaults`。そのあとログインさせ、確認メールと、開発者全員（is\_developer）に CompanyRegistered。
+
+- [ ] **Step 1: テストを書く**
+
+```
+it('会社を登録すると、会社・管理者・設定ができて開発者に知らせる', function () {
+    Notification::fake();
+    $dev = User::factory()->developer()->create();
+    $this->post('/register/company', [
+        'company_name' => 'A不動産株式会社', 'name' => '芦原', 'email' => 'Ashihara@A.test',
+        'password' => 'password1234', 'password_confirmation' => 'password1234',
+    ])->assertRedirect('/email/verify');
+
+    $user = User::firstWhere('email', 'ashihara@a.test');
+    expect($user->role)->toBe(UserRole::Admin)
+        ->and($user->status)->toBe(UserStatus::Active)
+        ->and($user->company->status)->toBe(CompanyStatus::Pending)
+        ->and($user->company->join_code)->toMatch('/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/')
+        ->and($user->company->setting->tax_rate)->toBe('10.00')
+        ->and($user->company->deadlineRules()->count())->toBe(10);
+    Notification::assertSentTo($dev, CompanyRegistered::class);
+});
+```
+
+あわせて：メールアドレスは小文字で保存する。blocked\_emails にあるメールアドレス（大文字小文字を問わない）は `email` に「このメールアドレスは登録できません」。同じメールアドレスの2回目はエラー。
+
+- [ ] **Step 2:** FAIL → 作る → PASS → コミット「会社の登録」
+
+### Task 7: 会社コードで参加する
+
+**Files:** `app/Actions/Company/JoinCompany.php`、`app/Http/Requests/Auth/JoinCompanyRequest.php`、`app/Notifications/MemberJoinRequested.php`、Test: `tests/Feature/Auth/JoinCompanyTest.php`
+
+**Interfaces:**
+
+- Consumes: `JoinCode::normalize`、`NotBlockedEmail`
+- Produces: `JoinCompany::handle(array $input): User`（role sales、status pending）
+- ルート：`POST /register/join`
+
+* [ ] **Step 1:** テスト：`k7p2-qx9m` でも参加でき、pending の営業ができ、その会社の管理者全員に MemberJoinRequested。違うコードは `join_code` に「この会社コードは見つかりません。管理者に確かめてください」。会社が pending・suspended のコードも同じエラー。blocked\_emails は弾く
+* [ ] **Step 2:** FAIL → 作る → PASS → コミット「会社コードで参加」
+
+### Task 8: 使える人をしぼる
+
+**Files:** `app/Http/Middleware/{EnsureUserCanUseApp,EnsureDeveloper}.php`、`app/Http/Controllers/PendingController.php`、`bootstrap/app.php`、`routes/web.php`、Test: `tests/Feature/Auth/AccessTest.php`
+
+**Interfaces:**
+
+- Produces: ミドルウェア `can-use-app`（会社の画面すべてに `['auth','verified','can-use-app']`）、`developer`（`/developer/*` に `['auth','developer']`）。`GET /pending`
+- ログイン後の行き先（Fortify の LoginResponse を差し替え）：開発者 → `/developer/companies`、それ以外 → `/`
+
+| ログインした人が `/` を開く | 結果 |
+| --- | --- |
+| 会社が pending・suspended、または本人が pending | `/pending` へ（画面の文は 03 の 5章の表） |
+| 本人が rejected・reported・suspended | ログアウトして `/login`、「このアカウントは使えません。会社の管理者に連絡してください」 |
+| 開発者 | `/developer/companies` へ |
+| どちらも active | 開ける |
+
+- [ ] **Step 1:** 上の表をテストにする。あわせて：営業が `/developer/companies` を開くと 403。ログイン中に管理者が停止したら、次のリクエストでログアウトされる。使える人が `/pending` を開くと `/` へ
+- [ ] **Step 2:** FAIL → 作る → PASS → コミット「使える人をしぼる」
+
+### Task 9: 開発者用画面
+
+**Files:** `app/Actions/Company/{ApproveCompany,SuspendCompany,ResumeCompany}.php`、`app/Http/Controllers/Developer/{CompanyController,BlockedEmailController}.php`、`app/Console/Commands/MakeDeveloper.php`、`app/Notifications/CompanyApproved.php`、`resources/js/pages/developer/{companies,blocked-emails}.tsx`、Test: `tests/Feature/Developer/DeveloperTest.php`
+
+**Interfaces:**
+
+- Produces: `ApproveCompany::handle(Company $c, User $dev): void`（status active、approved\_at、最初の管理者の approved\_at も今、管理者全員に CompanyApproved（会社コード入り）、Audit `company.approved`）、`SuspendCompany` / `ResumeCompany`（同じ形、Audit `company.suspended`）、コマンド `user:make-developer {email} {name}`（パスワードを聞いて作る）
+- ルート：`GET /developer/companies`（`?status=`）、`POST /developer/companies/{company}/approve|suspend|resume`、`GET /developer/blocked-emails`、`DELETE /developer/blocked-emails/{blockedEmail}`
+- 画面に渡すのは会社名・状態・登録日・管理者の名前とメール・社員数だけ（案件などは渡さない）
+
+* [ ] **Step 1:** テスト：承認で active になり CompanyApproved が届く。pending でない会社の承認は 422。停止・再開。解除で blocked\_emails の行が消え、そのメールアドレスで登録できる。props に案件の数などが入っていない
+* [ ] **Step 2:** FAIL → 作る（03 の 15章）→ PASS → コミット「開発者用画面」
+
+### Task 10: 社員の承認・報告・権限・停止、会社コードの作り直し
+
+**Files:** `app/Actions/Members/{ApproveMember,ReportMember,ChangeMemberRole,SuspendMember,ResumeMember}.php`、`app/Actions/Company/RegenerateJoinCode.php`、`app/Policies/UserPolicy.php`、`app/Http/Controllers/Settings/MemberController.php`、`app/Notifications/{MemberApproved,MemberReported}.php`、Test: `tests/Feature/Settings/MemberTest.php`
+
+**Interfaces:**
+
+- Produces: `ApproveMember::handle(User $admin, User $member): void`（active、approved\_at、MemberApproved、Audit `member.approved`）、`ReportMember::handle(User $admin, User $member): void`（status reported・reported\_at・reported\_by、blocked\_emails に1行、開発者全員に MemberReported（会社名・申請日時・名前・メール）、Audit `member.reported`）、`ChangeMemberRole::handle(User $admin, User $member, UserRole $role)`、`SuspendMember` / `ResumeMember`（Audit `member.suspended`）、`RegenerateJoinCode::handle(Company $c): string`。`UserPolicy::manage(User $admin, User $member): bool`（admin で同じ会社で本人以外）
+- ルート：`GET /settings/members`、`POST /settings/members/{user}/approve|report|suspend|resume`、`PUT /settings/members/{user}`（role・takken\_number）、`POST /settings/join-code`
+
+* [ ] **Step 1:** テスト：上の動きそれぞれ。承認・報告は pending の人だけ（ほかは 422）。自分自身の停止・権限変更は 403。営業が操作すると 403。ほかの会社の社員は 404。作り直した後、古いコードで参加できない
+* [ ] **Step 2:** FAIL → 作る → PASS → コミット「社員の承認と報告」
+
+### Task 11: ログインまわりの画面と共通の枠
+
+**Files:** `resources/js/layouts/app-shell.tsx`、`resources/js/pages/auth/{login,register,verify-email,forgot-password,reset-password,pending}.tsx`、`resources/js/pages/settings/members.tsx`、`resources/js/components/app/{confirm-dialog,empty-state,toast}.tsx`、`resources/js/pages/errors/{403,404,500}.tsx`、`resources/css/app.css`、`app/Http/Middleware/HandleInertiaRequests.php`、Test: `tests/Feature/Auth/PagesTest.php`
+
+**Interfaces:**
+
+- Produces: `AppShell`（`title`、`back?`、`actions?`。PC は左メニュー、スマホは下のタブ）、`ConfirmDialog`（`title`、`body`、`buttons`）、`EmptyState`（`message`、`action?`）、共有 props `auth.user`（id・name・role・is\_developer・company\_name）と `flash.success`
+- 色・文字・部品は 03 の 1章
+
+* [ ] **Step 1:** テスト：各画面が正しい Inertia コンポーネントを返す。存在しない URL で `errors/404`（`bootstrap/app.php` の例外処理で Inertia の画面を返す）
+* [ ] **Step 2:** FAIL → 画面を作る（03 の 2〜5章、14章の社員タブと承認の確認ダイアログ）→ PASS、`sail npm run build` が通る。Mailpit（http://localhost:8025）で確認メールが日本語で届くのを目で見る → コミット「ログインまわりの画面」
+
+## ③ 案件
+
+### Task 12: お客さんの登録と自動のやること
+
+**Files:** `app/Actions/Cases/{CreateAutoTodos,CreateCustomerCase}.php`、`app/Http/Requests/StoreCustomerCaseRequest.php`、`app/Http/Controllers/CustomerCaseController.php`、`resources/js/pages/cases/create.tsx`、Test: `tests/Feature/Cases/CreateCaseTest.php`、`tests/Unit/CreateAutoTodosTest.php`
+
+**Interfaces:**
+
+- Produces:
+  - `CreateAutoTodos::handle(CustomerCase $case, string $key): Collection<Todo>`：`config("status_todos.$key")` の titles ごとに1件。日数は案件の会社の todo\_deadline\_rules（rule のキー）、なければ config の days。期限は from が viewing\_date なら内見日 ＋ days、それ以外は今日 ＋ days（unit が months なら addMonthsNoOverflow）。source は key が form\_submitted なら form、ほかは auto。auto\_key に key
+  - `CreateCustomerCase::handle(User $by, array $data): CustomerCase`
+- ルート：`GET /cases/create`、`POST /cases`
+
+入力チェック：nickname 必須・50文字まで、referral\_source 50文字まで、assignee\_ids 必須で1人以上・同じ会社の active な社員、primary\_assignee\_id 必須で assignee\_ids の中、budget 0以上の整数、ほかは任意。
+
+1つのトランザクションで：案件（hearing、last\_action\_at 今）、担当者、希望条件（どれか入っていれば）、履歴（from null → hearing）、自動のやること `hearing`、Audit `case.created`。
+
+- [ ] **Step 1:** テスト：
+  - 登録で上のものが全部でき、やること「希望条件を聞く」の期限が翌日
+  - 会社の hearing の日数を3にしておくと期限が3日後
+  - 希望条件が空なら customer\_wishes は0行
+  - ほかの会社の社員は担当にできない（`assignee_ids.0`）、primary\_assignee\_id が assignee\_ids にないとエラー
+  - 単体：`moved_in` は1か月後（1/31 → 2/28）、`contract` で2件、`viewing_followup` は内見日の翌日、`form_submitted` は source form
+- [ ] **Step 2:** FAIL → 作る → PASS。画面（03 の 7章）→ コミット「お客さんの登録と自動のやること」
+
+### Task 13: ステータスと内見日を変える
+
+**Files:** `app/Actions/Cases/{ChangeCaseStatus,SetViewingDate}.php`、`app/Http/Controllers/CaseStatusController.php`、Test: `tests/Feature/Cases/ChangeStatusTest.php`
+
+**Interfaces:**
+
+- Consumes: `CreateAutoTodos`
+- Produces:
+  - `ChangeCaseStatus::handle(CustomerCase $case, CaseStatus $to, ?User $by, ?string $note = null, ?string $todoKey = null, ?CarbonImmutable $viewingDate = null): bool`：変えたら true、今と同じなら何もせず false。履歴を1行、last\_action\_at 今、Audit `case.status_changed`。自動のやることは `$todoKey` があればそのキー、なければ to に合わせて：hearing→hearing、proposal→proposal、viewing→（内見日があれば viewing\_followup、なければ viewing\_schedule）、screening→screening、contract→contract、moved\_in→moved\_in、applying→なし。viewing のとき `$viewingDate` を viewing\_date に入れる。Task 29・32 も使う
+  - `SetViewingDate::handle(CustomerCase $case, User $by, ?CarbonImmutable $date): void`：内見日を変え、新しい日付が入ったら viewing\_followup を1件作る（同じ日付なら何もしない）
+- ルート：`PUT /cases/{case}/status`（to は manualTargets だけ、note、viewing\_date）、`PUT /cases/{case}/viewing-date`
+
+* [ ] **Step 1:** テスト：
+  - proposal → viewing（内見日なし）で「内見の日程を決める」、内見日 12/20 ありなら「内見の感想を聞く」期限 12/21
+  - 今と同じステータスでは false で、履歴もやることも増えない（2回続けて送っても1件）
+  - 画面のルートで `to=screening`・`to=applying` は 422
+  - 前の段階（screening → proposal）にも `$todoKey` 付きで戻せ、note が履歴に残る
+  - 内見日を入れ直すと感想のやることがもう1件、同じ日付なら増えない
+* [ ] **Step 2:** FAIL → 作る（`DB::transaction` の中で `lockForUpdate()` して読み直す）→ PASS → コミット「ステータスと内見日」
+
+### Task 14: 基本情報・希望条件・担当者を直す
+
+**Files:** `app/Actions/Cases/{UpdateCaseBasics,AddCustomerWish,SyncAssignees}.php`、各 FormRequest、Test: `tests/Feature/Cases/EditCaseTest.php`
+
+**Interfaces:**
+
+- Produces: `UpdateCaseBasics::handle(CustomerCase $case, User $by, array $data): void`（nickname・referral\_source・memo）、`AddCustomerWish::handle(CustomerCase $case, User $by, array $data): CustomerWish`、`SyncAssignees::handle(CustomerCase $case, User $by, array $userIds, int $primaryId): void`。どれも Audit `case.updated` と `touchLastAction()`
+- ルート：`PUT /cases/{case}`、`POST /cases/{case}/wishes`、`PUT /cases/{case}/assignees`
+
+* [ ] **Step 1:** テスト：希望条件を保存すると行が増え古い行は残る。担当を付け替えても主担当はちょうど1人。0人・主担当が選んだ人の中にない、はエラー。営業が自分を外すとエラー（管理者は外せる）
+* [ ] **Step 2:** FAIL → 作る → PASS → コミット「案件の編集」
+
+### Task 15: 見られる人と削除
+
+**Files:** `app/Policies/CustomerCasePolicy.php`、`app/Actions/Cases/DeleteCustomerCase.php`、`app/Console/Commands/{PurgeDeletedCases,RestoreCase}.php`、`routes/console.php`、Test: `tests/Feature/Cases/CaseAccessTest.php`、`tests/Feature/Cases/DeleteCaseTest.php`
+
+**Interfaces:**
+
+- Produces: `CustomerCasePolicy::view/update/delete(User $u, CustomerCase $c): bool`（admin か担当者）。案件にぶら下がる操作（やること・連絡・見積もり・申込み）はすべて案件の `update` で確かめる。`DeleteCustomerCase::handle(CustomerCase $case, User $by): void`（deleted\_by と SoftDelete、Audit `case.deleted`）。コマンド `cases:purge`（30日を過ぎたものを forceDelete、1件ごとに Audit `case.purged`（user null））、`cases:restore {id}`
+- ルート：`DELETE /cases/{case}`。スケジュール：`cases:purge` を毎日 3:00
+
+* [ ] **Step 1:** テスト：担当でない営業は 403、管理者は開ける、ほかの会社は 404。削除すると一覧から消え、URL で開くと 404。31日前に削除したものは purge で消え、やること・申込みも消え、audit\_logs は残る。29日前のものは残る。restore で戻る
+* [ ] **Step 2:** FAIL → 作る → PASS → コミット「見られる人と削除」
+
+### Task 16: 案件詳細の画面
+
+**Files:** `resources/js/pages/cases/show.tsx`、`resources/js/components/app/{status-badge,status-stepper,status-sheet,wish-panel,assignee-picker,history-list}.tsx`、`CustomerCaseController@show`、Test: `tests/Feature/Cases/ShowCaseTest.php`
+
+**Interfaces:**
+
+- Produces: props：`case`（status・label・viewing\_date・has\_new\_contact）、`currentWish`、`wishes`、`assignees`、`statusHistories`、`todos`、`messages`、`applications`、`costEstimates`、`members`（担当に選べる社員）、`manualTargets`、`can`（update・delete）
+- 開くたびに Audit `case.viewed`
+
+* [ ] **Step 1:** テスト：`cases/show` を返し、statusHistories が新しい順、audit\_logs に case.viewed が1行
+* [ ] **Step 2:** 画面（03 の 8章）。ステータスのシート、内見日の変更、希望条件と履歴、担当者、削除の確認。やること・連絡・初期費用・申込みの欄は一覧だけ出す（操作は後の Task でつなぐ）→ PASS、build → コミット「案件詳細の画面」
+
+### Task 17: やること
+
+**Files:** `app/Actions/Cases/{AddTodo,ToggleTodo,UpdateTodo,DeleteTodo}.php`、`app/Http/Controllers/TodoController.php`、`resources/js/components/app/todo-list.tsx`、Test: `tests/Feature/Cases/TodoTest.php`
+
+**Interfaces:**
+
+- Produces: `AddTodo::handle(CustomerCase $case, User $by, string $title, ?string $dueDate): Todo`、`ToggleTodo::handle(Todo $todo, User $by): Todo`、`UpdateTodo::handle(Todo $todo, User $by, array $data): Todo`、`DeleteTodo::handle(Todo $todo, User $by): void`（手で足したものだけ）。どれも案件の `touchLastAction()`
+- ルート：`POST /cases/{case}/todos`、`PATCH /todos/{todo}`、`POST /todos/{todo}/toggle`、`DELETE /todos/{todo}`
+
+* [ ] **Step 1:** テスト：追加で source manual・created\_by。完了で completed\_at、もう一度で null。期限なしでも追加できる。title が空・100文字超はエラー。自動のやることは消せない（403）。担当でない営業は 403、ほかの会社のやることは 404
+* [ ] **Step 2:** FAIL → 作る → PASS。案件詳細につなぐ（未完了は期限順、完了は「完了したもの」にたたむ）→ コミット「やること」
+
+### Task 18: 連絡と定型文
+
+**Files:** `app/Actions/Cases/{RecordContact,UpdateMessage,DeleteMessage,RecordTemplateCopy}.php`、`app/Support/TemplateMessage.php`、`app/Policies/MessagePolicy.php`、`app/Http/Controllers/MessageController.php`、`resources/js/components/app/{message-list,contact-sheet,template-sheet}.tsx`、Test: `tests/Feature/Cases/MessageTest.php`、`tests/Unit/TemplateMessageTest.php`
+
+**Interfaces:**
+
+- Produces:
+  - `RecordContact::handle(CustomerCase $case, User $by, string $kind, array $data = []): Message`（kind は `contact`・`replied`・`memo`。行の中身は 02 の messages の表）。どれも `touchLastAction()`
+  - `MessagePolicy::update/delete(User $u, Message $m): bool`（created\_by が本人で is\_auto false）
+  - `TemplateMessage::build(string $type, CustomerCase $case, Property $property, User $by): string`（type は `vacancy`・`application`・`screening`。文面は 01 の 7章）
+  - `RecordTemplateCopy::handle(CustomerCase $case, Property $property, User $by, string $type, Counterpart $to): Message`
+- ルート：`POST /cases/{case}/messages`、`PATCH /messages/{message}`、`DELETE /messages/{message}`、`GET /cases/{case}/templates/{type}?property=`（文面を返す）、`POST /cases/{case}/templates/{type}/copied`
+
+* [ ] **Step 1:** テスト：contact で has\_new\_contact true（文面なしなら body「連絡あり」）、replied で false、memo は body 必須で has\_new\_contact を変えない。ほかの人のメモ・自動の記録は直せない（403）。TemplateMessage の空室確認の全文が 01 の文面と同じ（会社名・名前・物件名・部屋番号が入る）。コピーで counterpart management\_company の送信の記録が1件
+* [ ] **Step 2:** FAIL → 作る → PASS。案件詳細につなぐ → コミット「連絡と定型文」
+
+### Task 19: 急ぎ順の点数とホームの一覧
+
+**Files:** `app/Support/{UrgencyScore,HomeQuery}.php`、Test: `tests/Unit/UrgencyScoreTest.php`、`tests/Feature/HomeQueryTest.php`
+
+**Interfaces:**
+
+- Produces:
+  - `UrgencyScore::for(CustomerCase $case, CarbonImmutable $now): int`（`openTodos` を読み込み済みの前提）
+  - `UrgencyScore::reasons(CustomerCase $case, CarbonImmutable $now): list<string>`（`overdue`・`new_contact`・`due_today`・`stale`・`no_assignee`。画面の印）
+  - `HomeQuery::for(User $user, string $scope = 'mine', ?string $q = null): Collection<CustomerCase>`：scope は `mine`・`all`（all は admin だけ。営業が送っても mine）。q がなければ moved\_in を出さない。点数の高い順、同じなら一番早い期限が早い順、期限なしは後ろ。各案件に `urgency`・`reasons`・`nextTodo` を付ける。`no_assignee` は active な担当者が0人のとき（admin の all に出る）
+
+* [ ] **Step 1:** テストを書く（保存しない案件を組み立てる `fakeCase()` を `tests/Pest.php` に置く）：
+  - 期限切れ＋連絡あり＋審査 → 110
+  - 完了済みのやることは数えない
+  - 12/14 23:30 に期限 12/14 → +30（期限切れではない）
+  - last\_action\_at がちょうど72時間前 → +10、71時間59分前 → 0
+  - 営業は担当の案件だけ、管理者の all は会社全部、moved\_in と削除済みは出ない、q で呼び名の部分一致、シーダーの田中さんが一番上
+  - 案件20件でも SQL の回数が変わらない（openTodos・assignees は with で読む）
+* [ ] **Step 2:** FAIL → 作る → PASS → コミット「急ぎ順の点数」
+
+### Task 20: ホームの画面
+
+**Files:** `app/Http/Controllers/HomeController.php`、`resources/js/pages/home/index.tsx`、`resources/js/components/app/case-row.tsx`、Test: `tests/Feature/HomePageTest.php`
+
+**Interfaces:**
+
+- Consumes: `HomeQuery`、Task 17・18 のルート
+- ルート：`GET /`（`?scope=all&q=`）。行を開いたときの中身（やること・最近の連絡3件）は最初の props に入れる
+
+* [ ] **Step 1:** テスト：`home/index` を返し、cases が田中さんから。営業が `scope=all` を送っても自分の分だけ。案件0件の会社では cases が空
+* [ ] **Step 2:** 画面（03 の 6章）→ PASS。田中さんの期限切れを完了にして並びが変わるのを目で見る。スマホの幅（375px）でも見る → コミット「ホームの画面」
+
+## ④ お金と物件
+
+### Task 21: 会社設定（会社情報・計算ルール・自動ToDoの期限）
+
+**Files:** `app/Http/Controllers/Settings/{CompanyController,RuleController,TodoDeadlineController}.php`、FormRequest、`resources/js/pages/settings/{layout,company,rules,todo-deadlines}.tsx`、Test: `tests/Feature/Settings/SettingsTest.php`
+
+**Interfaces:**
+
+- ルート（admin だけ）：`GET|PUT /settings/company`、`GET|PUT /settings/rules`、`POST /settings/rules/example`（例の計算を返す。Task 24 の後でつなぐ）、`GET|PUT /settings/todo-deadlines`、`POST /settings/todo-deadlines/reset`
+- Produces: 設定の枠 `settings/layout`（6つのタブ。03 の 14章）
+
+入力チェック：brokerage\_fee\_months 0〜2、tax\_rate 0〜30、next\_next\_month\_from\_day null か 1〜31、form\_link\_expire\_days 1〜30、期限の日数 0〜60（moved\_in は 0〜12）。
+
+- [ ] **Step 1:** テスト：管理者が保存できる、営業は 403、範囲外はエラー、期限を初期値に戻すと config の days に戻る、変えた日数が次の自動のやることに使われる
+- [ ] **Step 2:** FAIL → 作る → PASS → コミット「会社設定」
+
+### Task 22: 保証会社と固定費用
+
+**Files:** `app/Http/Controllers/Settings/{GuaranteeCompanyController,FixedFeeController}.php`、FormRequest、`resources/js/pages/settings/fees.tsx`、Test: `tests/Feature/Settings/FeeTest.php`
+
+**Interfaces:**
+
+- ルート（admin だけ）：`/settings/guarantee-companies` と `/settings/fixed-fees` に store・update、`POST …/{id}/toggle`（is\_active）、`POST /settings/fixed-fees/reorder`（id の並び）。画面は `GET /settings/fees`
+
+* [ ] **Step 1:** テスト：保証会社は initial\_rate と fixed\_amount のどちらか一方だけ。is\_default を true にするとほかは false。止めたものは計算画面の選択肢に出ない。並べ替えで sort\_order が変わる。営業は 403
+* [ ] **Step 2:** FAIL → 作る → PASS → コミット「保証会社と固定費用」
+
+### Task 23: 管理会社
+
+**Files:** `app/Http/Controllers/ManagementCompanyController.php`、FormRequest、`resources/js/pages/settings/management-companies.tsx`、`resources/js/components/app/management-company-sheet.tsx`、Test: `tests/Feature/ManagementCompanyTest.php`
+
+**Interfaces:**
+
+- ルート：`GET /settings/management-companies`（admin）、`POST /management-companies`・`PUT /management-companies/{id}`（営業も可。物件の画面のシートから使う）、`POST /management-companies/{id}/toggle`（admin）
+
+* [ ] **Step 1:** テスト：apply\_method が web なら apply\_url、email なら email、fax なら fax が必須。止めた管理会社は物件の選択肢に出ないが、登録済みの物件には残る。ほかの会社のものは 404
+* [ ] **Step 2:** FAIL → 作る → PASS → コミット「管理会社」
+
+### Task 24: 初期費用の計算（中の処理）
+
+**Files:** `app/Support/{InitialCostCalculator,CostLine}.php`、Test: `tests/Unit/InitialCostCalculatorTest.php`
+
+**Interfaces:**
+
+- Produces:
+  - `final class CostLine { public function __construct(public ?string $code, public string $name, public int $amount, public ?string $calcNote = null, public bool $isManual = false) }`
+  - `InitialCostCalculator::calculate(Property $property, CarbonImmutable $moveIn, CompanySetting $setting, ?GuaranteeCompany $guarantee, iterable $fixedFees): array{lines: list<CostLine>, total: int}`
+- 計算のしかたと並び順は 01 の 8章と 02 の cost\_estimate\_items の code の順。項目名：「日割り家賃（4/15〜4/30）」「日割り共益費（4/15〜4/30）」「翌月分家賃」「翌月分共益費」「翌々月分家賃」「翌々月分共益費」「敷金」「礼金」「仲介手数料（税込）」「保証料（〇〇保証）」と固定費用の name。calc\_note は「80,000 × 16/30」の形（仲介手数料は「80,000 × 1.00か月 × 1.10」、保証料は「85,000 × 50%」、最低金額のときは「最低金額」）
+
+* [ ] **Step 1: テストを書く**
+
+```
+it('田中さんの初期費用は457,332円', function () {
+    $property = Property::factory()->make(['rent' => 80000, 'common_fee' => 5000, 'deposit' => 80000, 'key_money' => 80000]);
+    $setting = CompanySetting::factory()->make([
+        'brokerage_fee_months' => '1.00', 'tax_rate' => '10.00', 'proration_method' => ProrationMethod::DaysInMonth,
+        'prorate_common_fee' => true, 'rounding' => Rounding::Floor, 'next_next_month_from_day' => 20,
+    ]);
+    $guarantee = GuaranteeCompany::factory()->make(['name' => '〇〇保証', 'initial_rate' => '50.00',
+        'base' => GuaranteeBase::RentAndCommonFee, 'min_amount' => 20000, 'fixed_amount' => null]);
+    $fees = [FixedFee::factory()->make(['code' => 'fire_insurance', 'name' => '火災保険（2年）', 'amount' => 20000, 'sort_order' => 1]),
+             FixedFee::factory()->make(['code' => 'key_exchange', 'name' => '鍵交換', 'amount' => 16500, 'sort_order' => 2])];
+
+    $r = app(InitialCostCalculator::class)->calculate($property, CarbonImmutable::parse('2027-04-15'), $setting, $guarantee, $fees);
+
+    expect(collect($r['lines'])->pluck('amount', 'code')->all())->toBe([
+        'prorated_rent' => 42666, 'prorated_common_fee' => 2666, 'next_rent' => 80000,
+        'next_common_fee' => 5000, 'deposit' => 80000, 'key_money' => 80000,
+        'brokerage_fee' => 88000, 'guarantee_fee' => 42500, 'fire_insurance' => 20000, 'key_exchange' => 16500,
+    ])->and($r['total'])->toBe(457332);
+});
+```
+
+あわせて：4/20 入居なら翌々月分の2行が出る。fixed\_30 で 1/15 入居なら 80,000 × 17/30 → 45,333。days\_in\_month で 1/15 入居なら 80,000 × 17/31 → 43,870。保証料が最低金額を下回ると min\_amount。fixed\_amount の保証会社はその額。保証会社なし（null）なら保証料の行なし。1日入居なら日割り家賃は家賃と同じ。共益費0円なら共益費の行は出ない。round・ceil でもそれぞれ1件。
+
+- [ ] **Step 2:** FAIL → 作る → PASS → コミット「初期費用の計算」。会社設定の例（Task 21）をつなぐ
+
+### Task 25: 物件
+
+**Files:** `app/Actions/Properties/SaveProperty.php`、`app/Http/Controllers/PropertyController.php`、`app/Http/Requests/PropertyRequest.php`、`resources/js/pages/properties/{index,form}.tsx`、Test: `tests/Feature/PropertyTest.php`
+
+**Interfaces:**
+
+- Produces: `SaveProperty::handle(User $by, array $data, ?Property $property = null): Property`（deposit\_unit・key\_money\_unit が `months` なら 家賃 × か月 を `Rounding::Floor` で円に）
+- ルート：`/properties` に index（`?q=`、20件ずつ、新しい順）・create・store・edit・update・destroy（申込みがあれば 422「申込みに使われている物件は削除できません」）
+
+入力チェック：name 必須、rent 必須の0以上の整数、common\_fee・deposit・key\_money は0以上（か月なら 0〜12 の小数1桁）、area\_sqm 0〜9999.99、management\_company\_id は同じ会社の is\_active なもの。
+
+- [ ] **Step 1:** テスト：登録・更新、敷金「1か月」で 80,000 が保存される、検索・ページ送り、ほかの会社の物件は 404、ほかの会社の管理会社は選べない、申込みのある物件は消せない
+- [ ] **Step 2:** FAIL → 作る（03 の 9・10章）→ PASS → コミット「物件」
+
+### Task 26: 見積もりの保存と送る文面
+
+**Files:** `app/Actions/Costs/{SaveCostEstimate,MarkEstimateSent}.php`、`app/Support/CostMessage.php`、`app/Policies/CostEstimatePolicy.php`、`app/Http/Controllers/CostEstimateController.php`、Test: `tests/Feature/Costs/SaveEstimateTest.php`、`tests/Unit/CostMessageTest.php`
+
+**Interfaces:**
+
+- Consumes: `InitialCostCalculator`
+- Produces:
+  - `SaveCostEstimate::handle(CustomerCase $case, User $by, array $data): CostEstimate`（$data：property\_id・move\_in\_date・guarantee\_company\_id・type・lines `[{code,name,amount,calc_note,is_manual}]`）。total はサーバーで lines の合計にする。property\_name に「物件名 部屋番号」。`touchLastAction()`
+  - `MarkEstimateSent::handle(CostEstimate $e, User $by): void`：sent\_at が空のときだけ入れ、連絡（channel app・out・customer・is\_auto・body「初期費用（概算）を送りました：合計 457,332円」）を1件。2回目は何もしない
+  - `CostMessage::build(CostEstimate $e): string`（文面は 01 の 8章。明細は「項目名　金額円」を1行ずつ）
+- ルート：`POST /estimates/preview`（計算だけ。JSON で lines と total）、`POST /cases/{case}/estimates`、`POST /estimates/{estimate}/sent`
+
+* [ ] **Step 1:** テスト：保存で見積もり1行と明細10行。画面から違う total を送っても lines の合計。手で直した行は is\_manual。担当でない営業は 403、ほかの会社の見積もりは 404。sent を2回呼んでも連絡は1件。CostMessage の全文を田中さんの例で比べる
+* [ ] **Step 2:** FAIL → 作る → PASS → コミット「見積もりの保存と文面」
+
+### Task 27: 初期費用の画面
+
+**Files:** `resources/js/pages/estimates/create.tsx`、`resources/js/components/app/{money,cost-lines-editor,send-panel}.tsx`、`CostEstimateController@create`、Test: `tests/Feature/Costs/EstimatePageTest.php`
+
+**Interfaces:**
+
+- ルート：`GET /estimates/create?property=&case=`
+- props：is\_active の保証会社（is\_default が先頭）、固定費用（default\_on の印）、見られる案件の一覧、選ばれた物件と案件、初期の入居日（来月1日）、初期の種類（案件が contract なら final）
+
+* [ ] **Step 1:** テスト：`estimates/create` を返し、props が上のとおり。営業の案件一覧は担当の分だけ
+* [ ] **Step 2:** 画面（03 の 11章）。入力を変えたら 0.3秒待って preview を呼ぶ。「コピーする」「LINE で開く」「メールで送る」「送ったことにする」で sent を呼ぶ → PASS。田中さんの例で 457,332円 が出るのを目で見る → コミット「初期費用の画面」。**ここで不動産会社にデモを見せ、保証会社・固定費用・計算ルールの実際の値を聞く（ユーザーに伝える）**
+
+## ⑤ 申込みと通知
+
+### Task 28: 申込みへ進める・URL・送付・取り消し
+
+**Files:** `app/Actions/Applications/{StartApplication,IssueFormLink,MarkApplicationSent,CancelApplication}.php`、`app/Policies/ApplicationPolicy.php`、`app/Http/Controllers/ApplicationController.php`、Test: `tests/Feature/Applications/StartApplicationTest.php`
+
+**Interfaces:**
+
+- Consumes: `ChangeCaseStatus`、`CreateAutoTodos`
+- Produces:
+  - `StartApplication::handle(CustomerCase $case, Property $property, User $by): Application`：物件に管理会社がなければ `ValidationException`（property\_id「物件に管理会社を登録してください」）。method は管理会社の apply\_method を写す。status preparing。email・fax なら `IssueFormLink` も呼ぶ。案件を applying に（`ChangeCaseStatus`、applying では自動のやることを作らない）。自動のやること `apply_form_email_fax` か `apply_form_web`。Audit `application.created`
+  - `IssueFormLink::handle(Application $app, User $by): string`：`canIssueLink()` でなければ 422。form\_token を作り直し、form\_expires\_at、status awaiting\_form（answers は残す）、URL `route('apply.show', $token)` を返す
+  - `MarkApplicationSent::handle(Application $app, User $by): void`：web は preparing から、email・fax は form\_submitted から。status sent・sent\_at、案件を screening（`ChangeCaseStatus`）。Audit `application.status_changed`
+  - `CancelApplication::handle(Application $app, User $by): void`：status canceled、form\_token を null。案件のステータスは変えない
+- ルート：`POST /cases/{case}/applications`（property\_id）、`POST /applications/{application}/link`、`POST /applications/{application}/sent`、`POST /applications/{application}/cancel`
+
+* [ ] **Step 1:** テスト：
+  - メールの管理会社の物件で進めると method email・status awaiting\_form・token あり・期限7日後・やること「申込みフォームのURLを送る」（当日）・案件 applying
+  - Web なら status preparing・token なし・やること「管理会社の申込みURLを送る」
+  - 管理会社のない物件ではエラーで、申込みも案件の変化もない
+  - URL を出し直すと token が変わる
+  - email の申込みは form\_submitted になる前に sent にできない（422）
+  - sent にすると案件が screening、やること「審査結果を確認する」。2回送っても履歴は1件
+  - 担当でない営業は 403、ほかの会社の申込みは 404
+* [ ] **Step 2:** FAIL → 作る → PASS → コミット「申込みへ進める」
+
+### Task 29: お客さん用の申込みフォーム
+
+**Files:** `app/Actions/Applications/{SaveApplicationDraft,SubmitApplicationForm}.php`、`app/Http/Controllers/ApplyFormController.php`、`app/Http/Requests/ApplicationAnswersRequest.php`、`resources/js/pages/apply/{form,done,invalid}.tsx`、Test: `tests/Feature/Applications/ApplyFormTest.php`
+
+**Interfaces:**
+
+- Produces: `SaveApplicationDraft::handle(Application $app, array $answers): void`、`SubmitApplicationForm::handle(Application $app, array $answers): void`
+- ルート（ログインなし、`throttle:30,1`）：`GET /apply/{token}`（名前 `apply.show`）、`PUT /apply/{token}`（途中保存）、`POST /apply/{token}`（送信）
+- 開けるのは status awaiting\_form で form\_expires\_at が今より後のときだけ。それ以外は `apply/invalid`（理由は書かない）
+- answers の形は 02 の applications。送信のときだけ必須：name・name\_kana・birth\_date・address・phone・emergency\_contact.name・emergency\_contact.phone
+
+送信のとき（1つのトランザクション、申込みを `lockForUpdate()`）：answers、status form\_submitted、form\_submitted\_at、連絡（channel form・in・customer・is\_auto・body「申込みフォームが送信されました」）、やること `form_submitted`、has\_new\_contact true、last\_action\_at、Audit `application.form_submitted`（user null）、担当者に通知（Task 32）。
+
+- [ ] **Step 1:** テスト：
+  - ログインなしで開け、props に会社名と物件名・部屋番号があり、家賃などはない
+  - 途中保存のあと開き直すと入力が残っている（status は awaiting\_form のまま）
+  - 送信で上のものが全部でき、同じ token でもう一度開くと invalid
+  - 必須が空ならエラー
+  - 期限切れ・作り直し前・取り消しの token は invalid
+  - 2回続けて送信しても連絡とやることは1件ずつ
+- [ ] **Step 2:** FAIL → 作る（03 の 13章。4ページと確認ページ、スマホ前提）→ PASS。スマホの幅で入力して送るのを目で見る → コミット「お客さん用の申込みフォーム」
+
+### Task 30: 申込み内容を見る・コピー・PDF
+
+**Files:** `app/Support/ApplicationText.php`、`app/Http/Controllers/ApplicationViewController.php`、`resources/views/pdf/application.blade.php`、`storage/fonts/NotoSansJP-Regular.ttf`、`config/dompdf.php`、`resources/js/pages/applications/show.tsx`、Test: `tests/Feature/Applications/ApplicationViewTest.php`、`tests/Unit/ApplicationTextTest.php`
+
+**Interfaces:**
+
+- Produces: `ApplicationText::build(Application $app): string`（「項目名：値」を1行ずつ。空の項目は出さない）
+- ルート：`GET /applications/{application}`（Audit `application.viewed`）、`GET /applications/{application}/pdf`（Audit `application.pdf_exported`、ファイル名「入居申込書\_〇〇マンション302.pdf」）
+
+* [ ] **Step 1:** テスト：画面に answers が出る、PDF のレスポンスが `application/pdf`、ApplicationText に氏名と緊急連絡先が入る、見るたびに操作ログ、担当でない営業は 403
+* [ ] **Step 2:** FAIL → `sail composer require barryvdh/laravel-dompdf`、フォントを置く → 作る（03 の 12章）→ PASS。PDF の日本語が化けていないのを目で見る → コミット「申込み内容とPDF」
+
+### Task 31: 審査OK・審査NG と案件詳細の申込み欄
+
+**Files:** `app/Actions/Applications/RecordScreeningResult.php`、`ApplicationController`、`resources/js/components/app/{application-panel,property-picker-sheet}.tsx`、Test: `tests/Feature/Applications/ScreeningResultTest.php`
+
+**Interfaces:**
+
+- Consumes: `ChangeCaseStatus`
+- Produces: `RecordScreeningResult::handle(Application $app, bool $approved, User $by, ?string $note = null): void`（sent のときだけ。ほかは 422）
+- ルート：`POST /applications/{application}/result`（approved: bool、note）
+
+| 結果 | 申込み | 案件 | 連絡 |
+| --- | --- | --- | --- |
+| 審査OK | approved・result\_at | contract（やること `contract` の2件） | app・in・management\_company・is\_auto・「審査OKでした」 |
+| 審査NG | rejected・result\_at | proposal（`$todoKey = 'rejected'`、note「審査NG」） | 同じ形で「審査NGでした」 |
+
+- [ ] **Step 1:** 上の2行をテストにする。sent でない申込みは 422。2回押しても1回分
+- [ ] **Step 2:** FAIL → 作る → PASS。案件詳細の申込み欄を 03 の 8章「申込みの欄の中身」のとおりにつなぐ（「代わりに入力する」はフォームの URL を新しいタブで開く）→ コミット「審査結果と申込み欄」
+
+### Task 32: 申込みのメール通知
+
+**Files:** `app/Notifications/ApplicationFormSubmitted.php`、`SubmitApplicationForm`、Test: `tests/Feature/Notifications/ApplicationFormSubmittedTest.php`
+
+**Interfaces:**
+
+- Produces: 案件の担当者のうち active な人全員に ApplicationFormSubmitted（件名「申込みが届きました：田中さん」、本文は呼び名と物件名、申込み内容を見る画面へのボタン）。`ShouldQueue`。ほかの通知（Task 6・7・9・10）も `ShouldQueue` にそろえる
+
+* [ ] **Step 1:** テスト：担当2人に届き、停止中の担当には届かない。本文に answers の氏名・電話などが入っていない
+* [ ] **Step 2:** FAIL → 作る → PASS。`sail artisan queue:work` を動かして Mailpit で全部のメール（03 の 16章）を目で見る → コミット「申込みの通知」
+
+## ⑥ v1.0 公開
+
+### Task 33: 本番の準備（サーバーに関係ないところ）
+
+**Files:** `docs/deploy.md`、`config/backup.php`、`routes/console.php`、Test: `tests/Feature/ProductionReadinessTest.php`
+
+- [ ] **Step 1:** テスト：403・404・500 で日本語の画面、`/up` が 200、`schedule:list` に `cases:purge`（3:00）と `backup:run`（2:00）がある
+- [ ] **Step 2:** `sail composer require spatie/laravel-backup`。DB を毎日 2:00、14日分残す
+- [ ] **Step 3:** `docs/deploy.md` に書く：本番の `.env`（`APP_ENV=production`、`APP_DEBUG=false`、`APP_URL` は https、DB、`MAIL_*`、`QUEUE_CONNECTION=database`、`SESSION_SECURE_COOKIE=true`）、キューのワーカーとスケジューラーを動かすこと、最初に流すコマンド（`migrate --force`、`db:seed --class=DisclosureTemplateSeeder --force`、`user:make-developer`）
+- [ ] **Step 4:** `sail test` 全部 PASS、`sail npm run build` が通る → コミット「本番の準備」
+
+### Task 34: 本番に出す
+
+**この Task は人の判断が要る。始める前に、ユーザーに本番サーバー（日本国内）とメール送信サービスを聞く。答えが出るまで進まない。**
+
+- [ ] **Step 1:** 決まったサーバーに `docs/deploy.md` の手順で出す（HTTPS、キューのワーカー、スケジューラー、バックアップの保存先）
+- [ ] **Step 2:** 最初のコマンドを流す。デモデータは入れない
+- [ ] **Step 3:** 下の「通しの確認」を本番で1回やる
+- [ ] **Step 4:** 導入先の社長が会社を登録 → 開発者用画面で承認 → 社員が会社コードで参加 → 社長が承認
+
+### 通しの確認
+
+1. 会社を登録 → 確認メール → 開発者にメール → 開発者用画面で承認 → 社長にメール → ログインできる
+2. 別のメールアドレスで会社コードから参加 → 承認待ちの画面 → 管理者にメール → 承認 → 社員にメール → 使える
+3. 計算ルール・保証会社・固定費用・管理会社（メールのもの）・物件を登録
+4. お客さんを登録 → ホームに出る → やることを完了 → 並びが変わる
+5. 「連絡あり」→ ホームで上に来る → 「返信した」→ 印が消える
+6. 内見に進めて内見日を入れる → 「内見の感想を聞く」が翌日の期限で入る
+7. 初期費用を計算 → 保存 → コピーした文面が正しい
+8. 申込みへ進める → URL をスマホで開いて入力・送信 → 担当者にメール → 申込み内容を見る・PDF
+9. 管理会社に送った → 審査OK → 契約になり、やることが2件入る
+10. 別のお客さんで審査NG → 物件提案に戻り「別の物件を提案する」が入る
+11. 知らない人の参加申請を報告 → そのメールアドレスで登録できない → 開発者用画面で解除
+12. お客さんを削除 → ホームから消える
+13. ほかの会社の管理者でログインして、上のデータが1つも見えない
+
+## チェックリスト
+
+- [ ] ① 土台：Task 1〜5
+- [ ] ② 会社と社員：Task 6〜11
+- [ ] ③ 案件：Task 12〜20
+- [ ] ④ お金と物件：Task 21〜27（終わったら不動産会社にデモ）
+- [ ] ⑤ 申込みと通知：Task 28〜32
+- [ ] ⑥ v1.0 公開：Task 33〜34
