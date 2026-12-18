@@ -11,7 +11,7 @@ class SchemaTest extends TestCase
     use RefreshDatabase;
 
     // v1の22テーブルが全部ある
-    public function test_all_v1_tables_exist()
+    public function test_all_v1_tables_exist(): void
     {
         foreach (['companies', 'users', 'blocked_emails', 'customer_cases', 'customer_wishes', 'case_assignees',
             'case_status_histories', 'todos', 'messages', 'applications', 'company_settings', 'todo_deadline_rules',
@@ -22,7 +22,7 @@ class SchemaTest extends TestCase
     }
 
     // users に足した列がある
-    public function test_users_has_added_columns()
+    public function test_users_has_added_columns(): void
     {
         $this->assertTrue(Schema::hasColumns('users', ['company_id', 'role', 'status', 'is_developer', 'takken_number',
             'approved_at', 'reported_at', 'reported_by']));

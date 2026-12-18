@@ -1,0 +1,23 @@
+# PHPStan（Larastan）の設定。コードを動かさずに読んで、まちがいを探す
+# くわしくは docs/development-flow.md を見る
+includes:
+    - vendor/larastan/larastan/extension.neon
+    - vendor/phpstan/phpstan-strict-rules/rules.neon
+
+parameters:
+    # 0〜10 のうち、どれだけ厳しく見るか
+    level: 6
+
+    # チェックするフォルダ。config/ は Laravel が用意したファイルなので見ない
+    paths:
+        - app
+        - bootstrap/app.php
+        - database
+        - routes
+        - tests
+
+    strictRules:
+        # 「静的メソッドを -> で呼ぶのは禁止」のルールだけ切る。
+        # $request->validate() や $this->assertTrue() など、
+        # Laravel と PHPUnit のふつうの書き方まで止めてしまうため。
+        dynamicCallOnStaticMethod: false

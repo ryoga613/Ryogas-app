@@ -1,0 +1,54 @@
+<?xml version="1.0"?>
+<!--
+  PHP_CodeSniffer の設定。
+  インデントや改行などの「書き方」は Pint の担当なので、ここでは使わない。
+  「まちがい・読みにくさ」を見つけるルールだけを選んでいる。
+-->
+<ruleset name="Ryogas">
+    <description>まちがい・読みにくさのチェック</description>
+
+    <!-- Slevomat のルールの場所（composer のプラグインは使わず、自分で場所を教える） -->
+    <config name="installed_paths" value="vendor/slevomat/coding-standard"/>
+
+    <file>app</file>
+    <file>database</file>
+    <file>routes</file>
+    <file>tests</file>
+
+    <arg name="extensions" value="php"/>
+    <arg name="colors"/>
+    <arg value="sp"/>
+
+    <!-- 空の catch・if など（エラーの握りつぶし） -->
+    <rule ref="Generic.CodeAnalysis.EmptyStatement"/>
+    <!-- 分かれ道が多すぎる（10 を超えたら警告、15 を超えたらエラー） -->
+    <rule ref="Generic.Metrics.CyclomaticComplexity">
+        <properties>
+            <property name="complexity" value="10"/>
+            <property name="absoluteComplexity" value="15"/>
+        </properties>
+    </rule>
+    <!-- if や for の入れ子が深すぎる（4 を超えたら警告、5 を超えたらエラー） -->
+    <rule ref="Generic.Metrics.NestingLevel">
+        <properties>
+            <property name="nestingLevel" value="4"/>
+            <property name="absoluteNestingLevel" value="5"/>
+        </properties>
+    </rule>
+    <!-- 使っていない変数・use 文（使っていない private メソッドなどは Larastan が見つける） -->
+    <rule ref="SlevomatCodingStandard.Variables.UnusedVariable"/>
+    <rule ref="SlevomatCodingStandard.Namespaces.UnusedUses">
+        <properties>
+            <property name="searchAnnotations" value="true"/>
+        </properties>
+    </rule>
+    <!-- メソッドが長すぎる（40 行まで） -->
+    <rule ref="SlevomatCodingStandard.Functions.FunctionLength">
+        <properties>
+            <property name="maxLinesLength" value="40"/>
+        </properties>
+    </rule>
+    <!-- 意味のない代入（すぐ return するだけの変数） -->
+    <rule ref="SlevomatCodingStandard.Variables.UselessVariable"/>
+    <!-- == の禁止は Larastan（strict-rules）が見るので、ここには入れない -->
+</ruleset>
