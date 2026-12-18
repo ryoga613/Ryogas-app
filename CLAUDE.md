@@ -8,19 +8,19 @@ Laravel 12 + Inertia.js v2 + React 19 + TypeScript + Tailwind CSS v4。公式の
 
 ## コマンド
 
-ローカル開発は Laravel Sail（Docker）と MySQL 8.4 で動かす（`compose.yaml`）。**ホストの Mac には PHP が入っていない**ので、PHP・artisan・composer・pint は必ず `./vendor/bin/sail` を通して実行する（`php ...` や `./vendor/bin/pint` をそのまま打つと `php: command not found` になる）。Node（npm・npx）はホストで動く。
+ローカル開発は Laravel Sail（Docker）と MySQL 8.4 で動かす（`compose.yaml`）。**ホストの Mac には PHP が入っていない**ので、PHP・artisan・composer・pint は必ず `./vendor/bin/sail` を通して実行する（`php ...` や `./vendor/bin/pint` をそのまま打つと `php: command not found` になる）。npm・npx も `./vendor/bin/sail npm ...` / `./vendor/bin/sail npx ...` で動かす。`node_modules` はコンテナ（Linux）の中で入れているので、Mac でそのまま `npm run build` や `npm run dev` を打つと `@rollup/rollup-darwin-arm64` が見つからずに失敗する。
 
 - コンテナを起動: `./vendor/bin/sail up -d`
-- 開発サーバー: `./vendor/bin/sail up -d` のあと、ホストで `npm run dev`（vite）
-- フロントのビルド: `npm run build`（SSR 用は `npm run build:ssr`）
+- 開発サーバー: `./vendor/bin/sail up -d` のあと `./vendor/bin/sail npm run dev`（vite。ポート 5173）
+- フロントのビルド: `./vendor/bin/sail npm run build`（SSR 用は `./vendor/bin/sail npm run build:ssr`）
 - テスト: `./vendor/bin/sail artisan test`
   - 1ファイルだけ: `./vendor/bin/sail artisan test tests/Feature/DashboardTest.php`
   - 1テストだけ: `./vendor/bin/sail artisan test --filter=test_guests_are_redirected_to_the_login_page`
   - テストは `testing` データベースを使う（`phpunit.xml` で設定。Sail の MySQL が起動するときに作る）
 - PHP のフォーマット: `./vendor/bin/sail bin pint`（チェックだけなら `./vendor/bin/sail bin pint --test`）
 - artisan・composer: `./vendor/bin/sail artisan ...` / `./vendor/bin/sail composer ...`
-- フロントのフォーマット: `npm run format` / `npm run format:check`（Prettier。対象は `resources/` だけ）
-- フロントの lint: `npm run lint`（ESLint。自動で直す）
+- フロントのフォーマット: `./vendor/bin/sail npm run format` / `./vendor/bin/sail npm run format:check`（Prettier。対象は `resources/` だけ）
+- フロントの lint: `./vendor/bin/sail npm run lint`（ESLint。自動で直す。チェックだけなら `./vendor/bin/sail npx eslint .`）
 
 CI（`.github/workflows/`）は、`develop` と `main` への push と PR で phpunit・pint・prettier・eslint を走らせる。
 
