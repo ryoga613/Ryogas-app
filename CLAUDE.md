@@ -11,6 +11,7 @@ Laravel 12 + Inertia.js v2 + React 19 + TypeScript + Tailwind CSS v4。公式の
 ローカル開発は Laravel Sail（Docker）と MySQL 8.4 で動かす（`compose.yaml`）。**ホストの Mac には PHP が入っていない**ので、PHP・artisan・composer・pint は必ず `./vendor/bin/sail` を通して実行する（`php ...` や `./vendor/bin/pint` をそのまま打つと `php: command not found` になる）。npm・npx も `./vendor/bin/sail npm ...` / `./vendor/bin/sail npx ...` で動かす。`node_modules` はコンテナ（Linux）の中で入れているので、Mac でそのまま `npm run build` や `npm run dev` を打つと `@rollup/rollup-darwin-arm64` が見つからずに失敗する。
 
 - コンテナを起動: `./vendor/bin/sail up -d`
+- ブラウザで見る画面: アプリ http://localhost 、メール（Mailpit）http://localhost:8025 、DB（phpMyAdmin）http://localhost:8080 。phpMyAdmin は `127.0.0.1` だけで開いている
 - 開発サーバー: `./vendor/bin/sail up -d` のあと `./vendor/bin/sail npm run dev`（vite。ポート 5173）
 - フロントのビルド: `./vendor/bin/sail npm run build`（SSR 用は `./vendor/bin/sail npm run build:ssr`）
 - テスト: `./vendor/bin/sail artisan test`
