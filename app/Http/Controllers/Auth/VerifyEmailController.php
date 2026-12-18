@@ -20,7 +20,9 @@ class VerifyEmailController extends Controller
         }
 
         if ($request->user()->markEmailAsVerified()) {
-            /** @var MustVerifyEmail $user */
+            // User はまだ MustVerifyEmail を実装していないので、型の書き方がずれる。
+            // メール認証を必須にするかは Task 6（会社の登録）で決めるので、それまでこの1か所だけ見逃す。
+            /** @var MustVerifyEmail $user @phpstan-ignore varTag.type */
             $user = $request->user();
 
             event(new Verified($user));

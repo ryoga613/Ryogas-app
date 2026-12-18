@@ -442,16 +442,13 @@ const SidebarMenuButton = React.forwardRef<
         return button;
     }
 
-    if (typeof tooltip === 'string') {
-        tooltip = {
-            children: tooltip,
-        };
-    }
+    // 受け取った tooltip を書きかえずに、新しい変数に入れなおす
+    const tooltipProps = typeof tooltip === 'string' ? { children: tooltip } : tooltip;
 
     return (
         <Tooltip>
             <TooltipTrigger asChild>{button}</TooltipTrigger>
-            <TooltipContent side="right" align="center" hidden={state !== 'collapsed' || isMobile} {...tooltip} />
+            <TooltipContent side="right" align="center" hidden={state !== 'collapsed' || isMobile} {...tooltipProps} />
         </Tooltip>
     );
 });

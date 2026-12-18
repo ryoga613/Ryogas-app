@@ -23,7 +23,20 @@ Laravel 12 + Inertia.js v2 + React 19 + TypeScript + Tailwind CSS v4。公式の
 - フロントのフォーマット: `./vendor/bin/sail npm run format` / `./vendor/bin/sail npm run format:check`（Prettier。対象は `resources/` だけ）
 - フロントの lint: `./vendor/bin/sail npm run lint`（ESLint。自動で直す。チェックだけなら `./vendor/bin/sail npx eslint .`）
 
-CI（`.github/workflows/`）は、`develop` と `main` への push と PR で phpunit・pint・prettier・eslint を走らせる。
+- 静的解析: `./vendor/bin/sail bin phpstan analyse --memory-limit=1G`（Larastan。設定は `phpstan.neon`）
+- まちがい・読みにくさのチェック: `./vendor/bin/sail bin phpcs`（PHP_CodeSniffer ＋ Slevomat。設定は `phpcs.xml`）
+- コミット前と同じチェックを全部: `.githooks/pre-commit`
+
+CI（`.github/workflows/`）は、`develop` と `main` への push と PR で phpunit・pint・Larastan・phpcs・prettier・eslint を走らせる（どれも「直す」ではなく「チェックだけ」）。
+
+## 品質チェック
+
+**どの道具が、どこで、何をチェックしているかは `docs/development-flow.md` にまとめている。** 道具の設定を変えたら、その文書も直す。
+
+- Git フックは `.githooks/` にある。clone したら最初に1回だけ `git config core.hooksPath .githooks` を動かす。コミット前に Pint・Larastan・phpcs・Prettier・ESLint、push 前にテストが動き、ダメなら止まる。Sail が起動していないと止まる
+- 本番以外では `Model::shouldBeStrict()` が有効（`AppServiceProvider`）。`with()` の書き忘れ（N+1）や `$fillable` にない列への代入はエラーになるので、Eager Loading と `$fillable` を必ず書く
+- ルールを外すのは、その1か所だけ・理由を日本語のコメントで書く。まずはコードを直せないか考える
+- PR を出す前に `/code-review` で見直す
 
 ## アーキテクチャ
 
@@ -37,7 +50,7 @@ CI（`.github/workflows/`）は、`develop` と `main` への push と PR で ph
 
 ## テストの注意
 
-テストは PHPUnit のクラス形式で書く（`class XTest extends TestCase` と `use RefreshDatabase`）。テストは PHPUnit を使うと決めている（Pest は使わない）。スターターキットから来た `tests/Pest.php` はあるが、Pest は入っていないので、Pest 形式（`it()`・`expect()`）のテストは書かない。
+テストは PHPUnit のクラス形式で書く（`class XTest extends TestCase` と `use RefreshDatabase`）。テストは PHPUnit を使うと決めている（Pest は使わない）。Pest 形式（`it()`・`expect()`）のテストは書かない。テストのメソッドには `: void` を書く（Larastan のレベル6で必要）。
 
 ## Git
 

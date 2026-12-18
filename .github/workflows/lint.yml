@@ -1,5 +1,9 @@
 name: linter
 
+# 書き方・まちがいのチェック。どれも「直す」のではなく「チェックするだけ」。
+# 1つでもダメなら失敗にして、マージする前に気づけるようにする。
+# くわしくは docs/development-flow.md を見る。
+
 on:
   push:
     branches:
@@ -11,7 +15,7 @@ on:
       - main
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   quality:
@@ -24,22 +28,34 @@ jobs:
         with:
           php-version: '8.4'
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
       - name: Install Dependencies
         run: |
           composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist
-          npm install
+          npm ci
 
-      - name: Run Pint
-        run: vendor/bin/pint
+      # Larastan は Laravel を起動して調べるので、.env とアプリのキーを用意しておく
+      - name: Prepare Environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
 
-      - name: Format Frontend
-        run: npm run format
+      - name: Pint（PHP の書き方）
+        run: vendor/bin/pint --test
 
-      - name: Lint Frontend
-        run: npm run lint
+      - name: Larastan（型・ない関数・ゆるい比較）
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
 
-      # - name: Commit Changes
-      #   uses: stefanzweifel/git-auto-commit-action@v5
-      #   with:
-      #     commit_message: fix code style
-      #     commit_options: '--no-verify'
+      - name: PHP_CodeSniffer（エラーの握りつぶし・複雑さ・未使用）
+        run: vendor/bin/phpcs
+
+      - name: Prettier（フロントの書き方）
+        run: npm run format:check
+
+      - name: ESLint（フロントのまちがい）
+        run: npx eslint .

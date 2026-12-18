@@ -1,0 +1,37 @@
+#!/bin/sh
+# コミットの前に動くチェック。1つでもダメなら、コミットを止める。
+# 有効にするには、最初に1回だけ `git config core.hooksPath .githooks` を動かす。
+# くわしくは docs/development-flow.md を見る。
+
+SAIL=./vendor/bin/sail
+
+# PHP のチェックは Sail（Docker）の中で動くので、起動しているか先に確かめる
+if ! $SAIL php -v >/dev/null 2>&1; then
+    echo "✖ Sail が起動していません。./vendor/bin/sail up -d をしてから、もう一度コミットしてください。"
+    exit 1
+fi
+
+failed=""
+
+check() {
+    name=$1
+    shift
+    echo "▶ $name"
+    if ! "$@"; then
+        failed="$failed\n  - $name"
+    fi
+}
+
+check "Pint（PHP の書き方）" $SAIL bin pint --test
+check "Larastan（型・ない関数・ゆるい比較）" $SAIL bin phpstan analyse --memory-limit=1G --no-progress
+check "PHP_CodeSniffer（エラーの握りつぶし・複雑さ・未使用）" $SAIL bin phpcs -q
+check "Prettier（フロントの書き方）" $SAIL npm run --silent format:check
+check "ESLint（フロントのまちがい）" $SAIL npx eslint .
+
+if [ -n "$failed" ]; then
+    printf "\n✖ 次のチェックで止まりました。直してから、もう一度コミットしてください。%b\n" "$failed"
+    echo "  （書き方だけなら ./vendor/bin/sail bin pint や ./vendor/bin/sail npm run format で自動で直せます）"
+    exit 1
+fi
+
+echo "✔ すべてのチェックを通りました"

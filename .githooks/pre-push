@@ -1,0 +1,18 @@
+#!/bin/sh
+# push の前に動くチェック。テストが1つでも落ちたら、push を止める。
+# くわしくは docs/development-flow.md を見る。
+
+SAIL=./vendor/bin/sail
+
+if ! $SAIL php -v >/dev/null 2>&1; then
+    echo "✖ Sail が起動していません。./vendor/bin/sail up -d をしてから、もう一度 push してください。"
+    exit 1
+fi
+
+echo "▶ テスト（sail artisan test）"
+if ! $SAIL artisan test; then
+    echo "✖ テストが落ちています。直してから、もう一度 push してください。"
+    exit 1
+fi
+
+echo "✔ テストがすべて通りました"
