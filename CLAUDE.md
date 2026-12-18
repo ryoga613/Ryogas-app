@@ -1,0 +1,41 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## 技術スタック
+
+Laravel 12 + Inertia.js v2 + React 19 + TypeScript + Tailwind CSS v4。公式の `laravel/react-starter-kit` がもとになっている。UI コンポーネントは shadcn/ui の書き方に合わせる（Radix UI と `class-variance-authority` を使い、アイコンは `lucide-react`）。
+
+## コマンド
+
+ローカル開発は Laravel Sail（Docker）と MySQL 8.4 で動かす（`compose.yaml`）。**ホストの Mac には PHP が入っていない**ので、PHP・artisan・composer・pint は必ず `./vendor/bin/sail` を通して実行する（`php ...` や `./vendor/bin/pint` をそのまま打つと `php: command not found` になる）。Node（npm・npx）はホストで動く。
+
+- コンテナを起動: `./vendor/bin/sail up -d`
+- 開発サーバー: `./vendor/bin/sail up -d` のあと、ホストで `npm run dev`（vite）
+- フロントのビルド: `npm run build`（SSR 用は `npm run build:ssr`）
+- テスト: `./vendor/bin/sail artisan test`
+  - 1ファイルだけ: `./vendor/bin/sail artisan test tests/Feature/DashboardTest.php`
+  - 1テストだけ: `./vendor/bin/sail artisan test --filter=test_guests_are_redirected_to_the_login_page`
+  - テストは `testing` データベースを使う（`phpunit.xml` で設定。Sail の MySQL が起動するときに作る）
+- PHP のフォーマット: `./vendor/bin/sail bin pint`（チェックだけなら `./vendor/bin/sail bin pint --test`）
+- artisan・composer: `./vendor/bin/sail artisan ...` / `./vendor/bin/sail composer ...`
+- フロントのフォーマット: `npm run format` / `npm run format:check`（Prettier。対象は `resources/` だけ）
+- フロントの lint: `npm run lint`（ESLint。自動で直す）
+
+CI（`.github/workflows/`）は、`develop` と `main` への push と PR で phpunit・pint・prettier・eslint を走らせる。
+
+## アーキテクチャ
+
+- **Inertia のつながり**: Laravel のルートが `Inertia::render('<name>')` を返すと、`resources/js/pages/<name>.tsx` が表示される（`resources/js/app.tsx` を参照）。JSON の API は別に作らず、ページの props はコントローラーから渡す。
+- **全ページ共通の props**: `app/Http/Middleware/HandleInertiaRequests.php` が `name`・`quote`・`auth.user` をすべてのページに渡す。型は `resources/js/types/index.ts` にある。
+- **ルーティング**: `routes/web.php` が `routes/auth.php`（認証のコントローラーは `app/Http/Controllers/Auth`）と `routes/settings.php`（プロフィールとパスワードは `app/Http/Controllers/Settings`）を読み込む。ミドルウェアは `bootstrap/app.php` で登録する（Laravel 11 以降の書き方で、`Kernel.php` はない）。
+- **React でのルート名**: Ziggy がグローバルな `route()` を使えるようにしている（宣言は `app.tsx`）。フロントでは URL を直接書かず、ルート名を使う。
+- **フロントの構成**: `@/` は `resources/js/` を指す。各ページは `resources/js/layouts/` のレイアウトで自分を包む（app はサイドバー版とヘッダー版、ほかに auth と settings）。基本の部品は `components/ui/`（shadcn 風）に、このアプリ用の部品は `components/` の直下に置く。ライトモードとダークモードの切り替えは `hooks/use-appearance.tsx` が担当する。
+
+## テストの注意
+
+テストは PHPUnit のクラス形式で書く（`class XTest extends TestCase` と `use RefreshDatabase`）。スターターキットから来た `tests/Pest.php` はあるが、Pest は**入っていない**。Pest を入れるまでは、Pest 形式のテストを書かない。
+
+## Git
+
+- ベースブランチは `develop`。作業は `develop` から新しいブランチを切り、PR も `develop` に向ける。
