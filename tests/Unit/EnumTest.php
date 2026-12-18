@@ -136,6 +136,30 @@ class EnumTest extends TestCase
         ];
     }
 
+    /**
+     * is_numeric は通すが bcmath が読めない形
+     *
+     * @return array<string, array{string}>
+     */
+    public static function invalidAmountProvider(): array
+    {
+        return [
+            '指数の形' => ['1e3'],
+            '前に空白' => [' 100'],
+            '後ろに空白' => ['100 '],
+            '整数部がない' => ['.5'],
+            'float から来た指数' => ['1.0E+20'],
+            '数字でない' => ['abc'],
+        ];
+    }
+
+    #[DataProvider('invalidAmountProvider')]
+    public function test_rounding_apply_rejects_invalid_amount(string $value): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        Rounding::Floor->apply($value);
+    }
+
     #[DataProvider('roundingProvider')]
     public function test_rounding_apply(Rounding $rounding, string|int $value, int $expected): void
     {

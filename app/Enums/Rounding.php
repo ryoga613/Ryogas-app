@@ -31,7 +31,9 @@ enum Rounding: string
     public function apply(string|int $value): int
     {
         $value = (string) $value;
-        if (! is_numeric($value)) {
+        // is_numeric は '1e3'・' 100'・'.5' も通すが、bcmath はそれらを読めずに ValueError になる。
+        // bcmath が読める「-123.45」の形だけを通す（float から来た '1.0E+20' もここで止まる）
+        if (preg_match('/^-?\d+(\.\d+)?$/', $value) !== 1) {
             throw new InvalidArgumentException("金額として読めません：{$value}");
         }
 
