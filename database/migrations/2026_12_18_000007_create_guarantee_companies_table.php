@@ -20,6 +20,9 @@ return new class extends Migration
             $table->boolean('is_default')->default(false); // 計算画面で最初に選んでおくか
             $table->boolean('is_active')->default(true); // 消さずに止めるための印
             $table->timestamps();
+
+            // 同じ会社に、同じ名前の保証会社を2つ作れないようにする
+            $table->unique(['company_id', 'name']);
         });
     }
 

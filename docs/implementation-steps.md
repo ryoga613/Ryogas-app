@@ -159,6 +159,10 @@ class SchemaTest extends TestCase
   - そのほか 02 の外部キーどおりの belongsTo / hasMany。`CostEstimate::items()` は sort\_order 順
   - casts：Enum の列は Enum、answers・content は `encrypted:array`、items・fields は `array`、decimal は `decimal:2`、date は `immutable_date`、datetime/timestamp は `immutable_datetime`
   - `Audit::record(string $action, Model $subject, ?User $by = null): void`（company\_id は subject の company\_id か `$by` の company\_id、ip は `request()->ip()`。$by を省くと `auth()->user()`）
+- あわせて（Factory で会社を作れるようになるので）：CI のテスト（`.github/workflows/tests.yml`）を SQLite から MySQL に変え、データベースの CHECK 制約を足すマイグレーションを作る。MySQL のときだけ足す（`DB::getDriverName() === 'mysql'`）
+  - users：開発者でなければ company\_id が必須（`is_developer = 1 OR company_id IS NOT NULL`）。`UserFactory` は会社を作って入れる
+  - management\_companies：apply\_method に合う送り先が必須（web なら apply\_url、email なら email、fax なら fax）
+  - guarantee\_companies：is\_default が true の行は会社に1つだけ（生成列 ＋ ユニーク）
 
 * [ ] **Step 1: テストを書く**
 
@@ -270,7 +274,7 @@ class RegisterCompanyTest extends TestCase
         Notification::fake();
         $dev = User::factory()->developer()->create();
         $this->post('/register/company', [
-            'company_name' => 'A不動産株式会社', 'name' => '芦原', 'email' => 'Ashihara@A.test',
+            'company_name' => 'A不動産株式会社', 'license_number' => '大阪府知事(1)第12345号', 'name' => '芦原', 'email' => 'Ashihara@A.test',
             'password' => 'password1234', 'password_confirmation' => 'password1234',
         ])->assertRedirect('/email/verify');
 
@@ -286,7 +290,7 @@ class RegisterCompanyTest extends TestCase
 }
 ```
 
-あわせて：メールアドレスは小文字で保存する。blocked\_emails にあるメールアドレス（大文字小文字を問わない）は `email` に「このメールアドレスは登録できません」。同じメールアドレスの2回目はエラー。
+あわせて：会社名と宅建業の免許番号は必須（免許番号は50文字まで。書き方は決めない）。メールアドレスは小文字で保存する。blocked\_emails にあるメールアドレス（大文字小文字を問わない）は `email` に「このメールアドレスは登録できません」。同じメールアドレスの2回目はエラー。
 
 - [ ] **Step 2:** FAIL → 作る → PASS → コミット「会社の登録」
 
@@ -330,7 +334,7 @@ class RegisterCompanyTest extends TestCase
 
 - Produces: `ApproveCompany::handle(Company $c, User $dev): void`（status active、approved\_at、最初の管理者の approved\_at も今、管理者全員に CompanyApproved（会社コード入り）、Audit `company.approved`）、`SuspendCompany` / `ResumeCompany`（同じ形、Audit `company.suspended`）、コマンド `user:make-developer {email} {name}`（パスワードを聞いて作る）
 - ルート：`GET /developer/companies`（`?status=`）、`POST /developer/companies/{company}/approve|suspend|resume`、`GET /developer/blocked-emails`、`DELETE /developer/blocked-emails/{blockedEmail}`
-- 画面に渡すのは会社名・状態・登録日・管理者の名前とメール・社員数だけ（案件などは渡さない）
+- 画面に渡すのは会社名・宅建業の免許番号・状態・登録日・管理者の名前とメール・社員数だけ（案件などは渡さない）
 
 * [ ] **Step 1:** テスト：承認で active になり CompanyApproved が届く。pending でない会社の承認は 422。停止・再開。解除で blocked\_emails の行が消え、そのメールアドレスで登録できる。props に案件の数などが入っていない
 * [ ] **Step 2:** FAIL → 作る（03 の 15章）→ PASS → コミット「開発者用画面」

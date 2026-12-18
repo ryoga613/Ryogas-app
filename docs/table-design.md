@@ -68,7 +68,7 @@ blocked_emails（会社に属さない） disclosure_templates（全社共通）
 | --- | --- | --- | --- | --- |
 | id | bigint |  |  | 1 |
 | name | string |  | 会社名 | A不動産株式会社 |
-| license\_number | string | 可 | 宅建業の免許番号 | 大阪府知事(1)第12345号 |
+| license\_number | string |  | 宅建業の免許番号。会社の登録のときに必ず入れる（50文字まで。書き方は決めない）。更新で番号が変わるので、会社設定で直せる | 大阪府知事(1)第12345号 |
 | address | string | 可 | 住所 | 大阪市北区… |
 | phone | string | 可 | 電話番号 | 06-0000-0000 |
 | join\_code | string(9)・ユニーク |  | 社員が参加するときの会社コード。会社を登録したときに作る。管理者が作り直せる | K7P2-QX9M |
@@ -331,7 +331,7 @@ answers の形（キーは固定。値はすべて文字列、空は null）：
 | is\_active | boolean |  | 今も使っているか | true |
 | created\_at / updated\_at | timestamp |  |  |  |
 
-initial\_rate と fixed\_amount はどちらか一方だけ入れる（FormRequest でチェック）。
+(company\_id, name) をユニークにする（同じ会社に同じ名前の保証会社を2つ作れない）。initial\_rate と fixed\_amount はどちらか一方だけ入れる（FormRequest でチェック）。
 
 ### fixed\_fees
 
