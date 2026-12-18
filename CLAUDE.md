@@ -36,7 +36,9 @@ CI（`.github/workflows/`）は、`develop` と `main` への push と PR で ph
 - Git フックは `.githooks/` にある。clone したら最初に1回だけ `git config core.hooksPath .githooks` を動かす。コミット前に Pint・Larastan・phpcs・Prettier・ESLint、push 前にテストが動き、ダメなら止まる。Sail が起動していないと止まる
 - 本番以外では `Model::shouldBeStrict()` が有効（`AppServiceProvider`）。`with()` の書き忘れ（N+1）や `$fillable` にない列への代入はエラーになるので、Eager Loading と `$fillable` を必ず書く
 - ルールを外すのは、その1か所だけ・理由を日本語のコメントで書く。まずはコードを直せないか考える
-- PR を出す前に `/code-review` で見直す
+- レビューは、PR を出したあとに、新しいチャット（コードを書いた会話の中身を知らないもの）で `/code-review <PR番号>` を動かす。1つの PR で2回まで（1回目：問題を見つける、2回目：直し方が正しいかを確かめる）
+- レビューしたチャットはコードを直さない。指摘はもとのチャットに貼り、そこで計画を出して OK をもらってから直す
+- 指摘を直すときは、チェックやコードを足す前に「なぜそれが起きるのか」を突き止めて、根本を直す。実際には起きない指摘は直さず、PR の説明に理由を書いて見送る
 
 ## アーキテクチャ
 
