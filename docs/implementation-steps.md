@@ -6,7 +6,7 @@
 
 **Architecture:** Laravel（Sail）で中の処理を作り、React を Inertia でつないで画面を作る。ボタンが呼ぶ処理は `app/Actions` に1つずつクラスで置き、コントローラーは入力チェックと Action の呼び出しと画面を返すだけにする。会社ごとのデータは company\_id とグローバルスコープで分け、権限は Policy で確かめる。
 
-**Tech Stack:** PHP 8.3以上 / Laravel 最新の安定版（公式 React スターターキット）/ Inertia / React + TypeScript / shadcn/ui / MySQL 8 / PHPUnit / Mailpit / barryvdh/laravel-dompdf（Noto Sans JP）/ spatie/laravel-backup
+**Tech Stack:** PHP 8.4以上 / Laravel 最新の安定版（公式 React スターターキット）/ Inertia / React + TypeScript / shadcn/ui / MySQL 8 / PHPUnit / Mailpit / barryvdh/laravel-dompdf（Noto Sans JP）/ spatie/laravel-backup
 
 **Spec:**（この4つでアプリのすべて。食い違ったら 01 → 02 → 03 の順に優先）
 
