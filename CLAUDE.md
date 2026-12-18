@@ -26,6 +26,8 @@ CI（`.github/workflows/`）は、`develop` と `main` への push と PR で ph
 
 ## アーキテクチャ
 
+- **日本時間・日本語は固定**: `config/app.php` の `timezone`（`Asia/Tokyo`）・`locale`（`ja`）・`faker_locale`（`ja_JP`）は `env()` を使わずに固定している。CI は `.env.example` を `.env` として使うため、`.env` に頼ると環境ごとに結果が変わる。翻訳は `lang/ja`（`laravel-lang/common` で作成）。
+
 - **Inertia のつながり**: Laravel のルートが `Inertia::render('<name>')` を返すと、`resources/js/pages/<name>.tsx` が表示される（`resources/js/app.tsx` を参照）。JSON の API は別に作らず、ページの props はコントローラーから渡す。
 - **全ページ共通の props**: `app/Http/Middleware/HandleInertiaRequests.php` が `name`・`quote`・`auth.user` をすべてのページに渡す。型は `resources/js/types/index.ts` にある。
 - **ルーティング**: `routes/web.php` が `routes/auth.php`（認証のコントローラーは `app/Http/Controllers/Auth`）と `routes/settings.php`（プロフィールとパスワードは `app/Http/Controllers/Settings`）を読み込む。ミドルウェアは `bootstrap/app.php` で登録する（Laravel 11 以降の書き方で、`Kernel.php` はない）。
