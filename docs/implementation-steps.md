@@ -613,12 +613,12 @@ class InitialCostCalculatorTest extends TestCase
 
 - Consumes: `InitialCostCalculator`
 - Produces:
-  - `SaveCostEstimate::handle(CustomerCase $case, User $by, array $data): CostEstimate`（$data：property\_id・move\_in\_date・guarantee\_company\_id・type・lines `[{code,name,amount,calc_note,is_manual}]`）。lines の amount は -10,000,000〜10,000,000 の整数（値引きはマイナス）。total はサーバーで lines の合計にする。property\_name に「物件名 部屋番号」。`touchLastAction()`
+  - `SaveCostEstimate::handle(CustomerCase $case, User $by, array $data): CostEstimate`（$data：property\_id・move\_in\_date・guarantee\_company\_id・type・lines `[{code,name,amount,calc_note,is_manual}]`）。lines は1〜50行（`array|min:1|max:50`）、amount は -10,000,000〜10,000,000 の整数（値引きはマイナス）。total はサーバーで lines の合計にする。合計がマイナスなら FormRequest の `after()` でエラー「合計が0円より少なくなっています」（total の列は unsigned なので、保存の前に止める）。property\_name に「物件名 部屋番号」。`touchLastAction()`
   - `MarkEstimateSent::handle(CostEstimate $e, User $by): void`：sent\_at が空のときだけ入れ、連絡（channel app・out・customer・is\_auto・body「初期費用（概算）を送りました：合計 457,332円」）を1件。2回目は何もしない
   - `CostMessage::build(CostEstimate $e): string`（文面は 01 の 8章。明細は「項目名　金額円」を1行ずつ）
 - ルート：`POST /estimates/preview`（計算だけ。JSON で lines と total）、`POST /cases/{case}/estimates`、`POST /estimates/{estimate}/sent`
 
-* [ ] **Step 1:** テスト：保存で見積もり1行と明細10行。画面から違う total を送っても lines の合計。手で直した行は is\_manual。担当でない営業は 403、ほかの会社の見積もりは 404。sent を2回呼んでも連絡は1件。CostMessage の全文を田中さんの例で比べる
+* [ ] **Step 1:** テスト：保存で見積もり1行と明細10行。画面から違う total を送っても lines の合計。手で直した行は is\_manual。51行・合計がマイナスになる値引きはエラー。担当でない営業は 403、ほかの会社の見積もりは 404。sent を2回呼んでも連絡は1件。CostMessage の全文を田中さんの例で比べる
 * [ ] **Step 2:** FAIL → 作る → PASS → コミット「見積もりの保存と文面」
 
 ### Task 27: 初期費用の画面
