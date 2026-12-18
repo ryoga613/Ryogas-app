@@ -34,7 +34,7 @@ CI（`.github/workflows/`）は、`develop` と `main` への push と PR で ph
 
 ## テストの注意
 
-テストは PHPUnit のクラス形式で書く（`class XTest extends TestCase` と `use RefreshDatabase`）。スターターキットから来た `tests/Pest.php` はあるが、Pest は**入っていない**。Pest を入れるまでは、Pest 形式のテストを書かない。
+テストは PHPUnit のクラス形式で書く（`class XTest extends TestCase` と `use RefreshDatabase`）。テストは PHPUnit を使うと決めている（Pest は使わない）。スターターキットから来た `tests/Pest.php` はあるが、Pest は入っていないので、Pest 形式（`it()`・`expect()`）のテストは書かない。
 
 ## Git
 

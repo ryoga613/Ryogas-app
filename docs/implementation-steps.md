@@ -6,7 +6,7 @@
 
 **Architecture:** Laravel（Sail）で中の処理を作り、React を Inertia でつないで画面を作る。ボタンが呼ぶ処理は `app/Actions` に1つずつクラスで置き、コントローラーは入力チェックと Action の呼び出しと画面を返すだけにする。会社ごとのデータは company\_id とグローバルスコープで分け、権限は Policy で確かめる。
 
-**Tech Stack:** PHP 8.3以上 / Laravel 最新の安定版（公式 React スターターキット）/ Inertia / React + TypeScript / shadcn/ui / MySQL 8 / Pest / Mailpit / barryvdh/laravel-dompdf（Noto Sans JP）/ spatie/laravel-backup
+**Tech Stack:** PHP 8.3以上 / Laravel 最新の安定版（公式 React スターターキット）/ Inertia / React + TypeScript / shadcn/ui / MySQL 8 / PHPUnit / Mailpit / barryvdh/laravel-dompdf（Noto Sans JP）/ spatie/laravel-backup
 
 **Spec:**（この4つでアプリのすべて。食い違ったら 01 → 02 → 03 の順に優先）
 
@@ -26,7 +26,7 @@
 - 画面のボタンが呼ぶ処理は Action クラス（`handle()` 1つ）に書く。コントローラーに業務の処理を書かない
 - ステータス変更・履歴・自動のやることは1つのトランザクション。`lockForUpdate()` で今の状態を読み直してから変える
 - 画面の見た目・URL・ボタンの言葉は `03-screen-mock.md` に合わせる。全画面スマホで使える
-- 1つの作業は「テストを書く → 失敗を見る → 作る → 通るのを見る → コミット」。テストは Pest（`sail test`）。日時は `$this->travelTo()` で止める
+- 1つの作業は「テストを書く → 失敗を見る → 作る → 通るのを見る → コミット」。テストは PHPUnit のクラス形式（`sail test`。1つのテストは `test_` で始まるメソッド）。日時は `$this->travelTo()` で止める
 - コミットメッセージは日本語で1行
 
 ## 決めた値（コードで使う）
@@ -81,7 +81,7 @@
 
 前提：Docker が動くこと。動かなければここで止めてユーザーに伝える。
 
-- [ ] **Step 1:** `laravel new fudosan-app`（スターターキット React、テスト Pest）。この `docs/` をプロジェクトの `docs/` に置く
+- [ ] **Step 1:** `laravel new fudosan-app`（スターターキット React、テスト PHPUnit）。この `docs/` をプロジェクトの `docs/` に置く
 - [ ] **Step 2:** `php artisan sail:install --with=mysql,mailpit`
 - [ ] **Step 3:** `.env` と `.env.example` に `APP_LOCALE=ja`、`APP_FAKER_LOCALE=ja_JP`。`config/app.php` の timezone を `Asia/Tokyo`。`lang/ja` を入れ（`laravel-lang/lang` など）、バリデーションの文言を日本語にする
 - [ ] **Step 4:** `sail up -d && sail npm install && sail npm run build`。http://localhost にログイン画面が出る
@@ -99,20 +99,30 @@
 
 - [ ] **Step 1: テストを書く**
 
-```
-it('v1の22テーブルが全部ある', function () {
-    foreach (['companies','users','blocked_emails','customer_cases','customer_wishes','case_assignees',
-        'case_status_histories','todos','messages','applications','company_settings','todo_deadline_rules',
-        'guarantee_companies','fixed_fees','management_companies','properties','cost_estimates',
-        'cost_estimate_items','disclosure_templates','property_disclosures','disclosure_documents','audit_logs'] as $t) {
-        expect(Schema::hasTable($t))->toBeTrue("{$t} がない");
-    }
-});
+```php
+// tests/Feature/SchemaTest.php
+class SchemaTest extends TestCase
+{
+    use RefreshDatabase;
 
-it('users に足した列がある', function () {
-    expect(Schema::hasColumns('users', ['company_id','role','status','is_developer','takken_number',
-        'approved_at','reported_at','reported_by']))->toBeTrue();
-});
+    // v1の22テーブルが全部ある
+    public function test_all_v1_tables_exist()
+    {
+        foreach (['companies','users','blocked_emails','customer_cases','customer_wishes','case_assignees',
+            'case_status_histories','todos','messages','applications','company_settings','todo_deadline_rules',
+            'guarantee_companies','fixed_fees','management_companies','properties','cost_estimates',
+            'cost_estimate_items','disclosure_templates','property_disclosures','disclosure_documents','audit_logs'] as $t) {
+            $this->assertTrue(Schema::hasTable($t), "{$t} がない");
+        }
+    }
+
+    // users に足した列がある
+    public function test_users_has_added_columns()
+    {
+        $this->assertTrue(Schema::hasColumns('users', ['company_id','role','status','is_developer','takken_number',
+            'approved_at','reported_at','reported_by']));
+    }
+}
 ```
 
 - [ ] **Step 2:** `sail test --filter=SchemaTest` → FAIL
@@ -152,32 +162,46 @@ it('users に足した列がある', function () {
 
 * [ ] **Step 1: テストを書く**
 
-```
-it('ほかの会社の案件は見えない', function () {
-    $me = User::factory()->active()->create();
-    CustomerCase::factory()->for($me->company)->count(2)->create();
-    CustomerCase::factory()->count(3)->create();
-    $this->actingAs($me);
-    expect(CustomerCase::count())->toBe(2);
-});
+```php
+// tests/Feature/ModelTest.php
+class ModelTest extends TestCase
+{
+    use RefreshDatabase;
 
-it('やることには案件の会社IDが自動で入る', function () {
-    $case = CustomerCase::factory()->create();
-    $todo = $case->todos()->create(['title' => '審査結果を確認する', 'source' => TodoSource::Manual]);
-    expect($todo->company_id)->toBe($case->company_id);
-});
+    // ほかの会社の案件は見えない
+    public function test_cases_of_other_companies_are_hidden()
+    {
+        $me = User::factory()->active()->create();
+        CustomerCase::factory()->for($me->company)->count(2)->create();
+        CustomerCase::factory()->count(3)->create();
+        $this->actingAs($me);
+        $this->assertSame(2, CustomerCase::count());
+    }
 
-it('今の希望条件は一番新しい行', function () {
-    $case = CustomerCase::factory()->create();
-    $case->wishes()->create(['budget' => 80000, 'source' => WishSource::Manual, 'created_at' => now()->subDay()]);
-    $case->wishes()->create(['budget' => 85000, 'source' => WishSource::Manual]);
-    expect($case->fresh()->currentWish->budget)->toBe(85000);
-});
+    // やることには案件の会社IDが自動で入る
+    public function test_todo_gets_company_id_from_case()
+    {
+        $case = CustomerCase::factory()->create();
+        $todo = $case->todos()->create(['title' => '審査結果を確認する', 'source' => TodoSource::Manual]);
+        $this->assertSame($case->company_id, $todo->company_id);
+    }
 
-it('申込みの入力内容はDBに平文で残らない', function () {
-    $app = Application::factory()->create(['answers' => ['name' => '田中一郎']]);
-    expect(DB::table('applications')->where('id', $app->id)->value('answers'))->not->toContain('田中一郎');
-});
+    // 今の希望条件は一番新しい行
+    public function test_current_wish_is_latest_row()
+    {
+        $case = CustomerCase::factory()->create();
+        $case->wishes()->create(['budget' => 80000, 'source' => WishSource::Manual, 'created_at' => now()->subDay()]);
+        $case->wishes()->create(['budget' => 85000, 'source' => WishSource::Manual]);
+        $this->assertSame(85000, $case->fresh()->currentWish->budget);
+    }
+
+    // 申込みの入力内容はDBに平文で残らない
+    public function test_application_answers_are_encrypted_in_db()
+    {
+        $app = Application::factory()->create(['answers' => ['name' => '田中一郎']]);
+        $this->assertStringNotContainsString('田中一郎', DB::table('applications')->where('id', $app->id)->value('answers'));
+    }
+}
 ```
 
 あわせて：`primaryAssignee()` が is\_primary の人、`Audit::record('case.viewed', $case, $user)` で audit\_logs に1行（company\_id・user\_id・subject\_type `customer_case`・subject\_id）。subject\_type は morph map（`Relation::enforceMorphMap`）で `customer_case`・`application`・`company`・`user` にする。
@@ -234,24 +258,32 @@ return [
 
 - [ ] **Step 1: テストを書く**
 
-```
-it('会社を登録すると、会社・管理者・設定ができて開発者に知らせる', function () {
-    Notification::fake();
-    $dev = User::factory()->developer()->create();
-    $this->post('/register/company', [
-        'company_name' => 'A不動産株式会社', 'name' => '芦原', 'email' => 'Ashihara@A.test',
-        'password' => 'password1234', 'password_confirmation' => 'password1234',
-    ])->assertRedirect('/email/verify');
+```php
+// tests/Feature/Company/RegisterCompanyTest.php
+class RegisterCompanyTest extends TestCase
+{
+    use RefreshDatabase;
 
-    $user = User::firstWhere('email', 'ashihara@a.test');
-    expect($user->role)->toBe(UserRole::Admin)
-        ->and($user->status)->toBe(UserStatus::Active)
-        ->and($user->company->status)->toBe(CompanyStatus::Pending)
-        ->and($user->company->join_code)->toMatch('/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/')
-        ->and($user->company->setting->tax_rate)->toBe('10.00')
-        ->and($user->company->deadlineRules()->count())->toBe(10);
-    Notification::assertSentTo($dev, CompanyRegistered::class);
-});
+    // 会社を登録すると、会社・管理者・設定ができて開発者に知らせる
+    public function test_registering_company_creates_company_admin_and_settings_and_notifies_developers()
+    {
+        Notification::fake();
+        $dev = User::factory()->developer()->create();
+        $this->post('/register/company', [
+            'company_name' => 'A不動産株式会社', 'name' => '芦原', 'email' => 'Ashihara@A.test',
+            'password' => 'password1234', 'password_confirmation' => 'password1234',
+        ])->assertRedirect('/email/verify');
+
+        $user = User::firstWhere('email', 'ashihara@a.test');
+        $this->assertSame(UserRole::Admin, $user->role);
+        $this->assertSame(UserStatus::Active, $user->status);
+        $this->assertSame(CompanyStatus::Pending, $user->company->status);
+        $this->assertMatchesRegularExpression('/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/', $user->company->join_code);
+        $this->assertSame('10.00', $user->company->setting->tax_rate);
+        $this->assertSame(10, $user->company->deadlineRules()->count());
+        Notification::assertSentTo($dev, CompanyRegistered::class);
+    }
+}
 ```
 
 あわせて：メールアドレスは小文字で保存する。blocked\_emails にあるメールアドレス（大文字小文字を問わない）は `email` に「このメールアドレスは登録できません」。同じメールアドレスの2回目はエラー。
@@ -447,7 +479,7 @@ it('会社を登録すると、会社・管理者・設定ができて開発者�
   - `UrgencyScore::reasons(CustomerCase $case, CarbonImmutable $now): list<string>`（`overdue`・`new_contact`・`due_today`・`stale`・`no_assignee`。画面の印）
   - `HomeQuery::for(User $user, string $scope = 'mine', ?string $q = null): Collection<CustomerCase>`：scope は `mine`・`all`（all は admin だけ。営業が送っても mine）。q がなければ moved\_in を出さない。点数の高い順、同じなら一番早い期限が早い順、期限なしは後ろ。各案件に `urgency`・`reasons`・`nextTodo` を付ける。`no_assignee` は active な担当者が0人のとき（admin の all に出る）
 
-* [ ] **Step 1:** テストを書く（保存しない案件を組み立てる `fakeCase()` を `tests/Pest.php` に置く）：
+* [ ] **Step 1:** テストを書く（保存しない案件を組み立てる `fakeCase()` を `tests/TestCase.php` のメソッドとして置く）：
   - 期限切れ＋連絡あり＋審査 → 110
   - 完了済みのやることは数えない
   - 12/14 23:30 に期限 12/14 → +30（期限切れではない）
@@ -519,26 +551,33 @@ it('会社を登録すると、会社・管理者・設定ができて開発者�
 
 * [ ] **Step 1: テストを書く**
 
-```
-it('田中さんの初期費用は457,332円', function () {
-    $property = Property::factory()->make(['rent' => 80000, 'common_fee' => 5000, 'deposit' => 80000, 'key_money' => 80000]);
-    $setting = CompanySetting::factory()->make([
-        'brokerage_fee_months' => '1.00', 'tax_rate' => '10.00', 'proration_method' => ProrationMethod::DaysInMonth,
-        'prorate_common_fee' => true, 'rounding' => Rounding::Floor, 'next_next_month_from_day' => 20,
-    ]);
-    $guarantee = GuaranteeCompany::factory()->make(['name' => '〇〇保証', 'initial_rate' => '50.00',
-        'base' => GuaranteeBase::RentAndCommonFee, 'min_amount' => 20000, 'fixed_amount' => null]);
-    $fees = [FixedFee::factory()->make(['code' => 'fire_insurance', 'name' => '火災保険（2年）', 'amount' => 20000, 'sort_order' => 1]),
-             FixedFee::factory()->make(['code' => 'key_exchange', 'name' => '鍵交換', 'amount' => 16500, 'sort_order' => 2])];
+```php
+// tests/Unit/InitialCostCalculatorTest.php（app() を使うので Tests\TestCase を継承する）
+class InitialCostCalculatorTest extends TestCase
+{
+    // 田中さんの初期費用は457,332円
+    public function test_tanaka_initial_cost_is_457332_yen()
+    {
+        $property = Property::factory()->make(['rent' => 80000, 'common_fee' => 5000, 'deposit' => 80000, 'key_money' => 80000]);
+        $setting = CompanySetting::factory()->make([
+            'brokerage_fee_months' => '1.00', 'tax_rate' => '10.00', 'proration_method' => ProrationMethod::DaysInMonth,
+            'prorate_common_fee' => true, 'rounding' => Rounding::Floor, 'next_next_month_from_day' => 20,
+        ]);
+        $guarantee = GuaranteeCompany::factory()->make(['name' => '〇〇保証', 'initial_rate' => '50.00',
+            'base' => GuaranteeBase::RentAndCommonFee, 'min_amount' => 20000, 'fixed_amount' => null]);
+        $fees = [FixedFee::factory()->make(['code' => 'fire_insurance', 'name' => '火災保険（2年）', 'amount' => 20000, 'sort_order' => 1]),
+                 FixedFee::factory()->make(['code' => 'key_exchange', 'name' => '鍵交換', 'amount' => 16500, 'sort_order' => 2])];
 
-    $r = app(InitialCostCalculator::class)->calculate($property, CarbonImmutable::parse('2027-04-15'), $setting, $guarantee, $fees);
+        $r = app(InitialCostCalculator::class)->calculate($property, CarbonImmutable::parse('2027-04-15'), $setting, $guarantee, $fees);
 
-    expect(collect($r['lines'])->pluck('amount', 'code')->all())->toBe([
-        'prorated_rent' => 42666, 'prorated_common_fee' => 2666, 'next_rent' => 80000,
-        'next_common_fee' => 5000, 'deposit' => 80000, 'key_money' => 80000,
-        'brokerage_fee' => 88000, 'guarantee_fee' => 42500, 'fire_insurance' => 20000, 'key_exchange' => 16500,
-    ])->and($r['total'])->toBe(457332);
-});
+        $this->assertSame([
+            'prorated_rent' => 42666, 'prorated_common_fee' => 2666, 'next_rent' => 80000,
+            'next_common_fee' => 5000, 'deposit' => 80000, 'key_money' => 80000,
+            'brokerage_fee' => 88000, 'guarantee_fee' => 42500, 'fire_insurance' => 20000, 'key_exchange' => 16500,
+        ], collect($r['lines'])->pluck('amount', 'code')->all());
+        $this->assertSame(457332, $r['total']);
+    }
+}
 ```
 
 あわせて：4/20 入居なら翌々月分の2行が出る。fixed\_30 で 1/15 入居なら 80,000 × 17/30 → 45,333。days\_in\_month で 1/15 入居なら 80,000 × 17/31 → 43,870。保証料が最低金額を下回ると min\_amount。fixed\_amount の保証会社はその額。保証会社なし（null）なら保証料の行なし。1日入居なら日割り家賃は家賃と同じ。共益費0円なら共益費の行は出ない。round・ceil でもそれぞれ1件。
