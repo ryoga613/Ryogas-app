@@ -80,11 +80,14 @@ return [
     |
     */
 
-    'locale' => env('APP_LOCALE', 'en'),
+    // 設計で日本語だけのアプリにしている。.env の APP_LOCALE に左右されないよう固定する。
+    'locale' => 'ja',
 
-    'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
+    // 日本語の訳がない文言は、キーの名前より読みやすい英語で出す
+    'fallback_locale' => 'en',
 
-    'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
+    // テストデータ（Faker）も日本の名前・住所で作る
+    'faker_locale' => 'ja_JP',
 
     /*
     |--------------------------------------------------------------------------

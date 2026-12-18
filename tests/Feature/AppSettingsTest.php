@@ -21,4 +21,23 @@ class AppSettingsTest extends TestCase
 
         $this->assertSame('2026-01-02', now()->toDateString());
     }
+
+    // 画面の文字は日本語。テストデータ（Faker）も日本語で作る
+    public function test_app_locale_is_japanese()
+    {
+        $this->assertSame('ja', config('app.locale'));
+        $this->assertSame('ja_JP', config('app.faker_locale'));
+    }
+
+    // バリデーションのエラーメッセージが日本語で返る
+    public function test_validation_message_is_japanese()
+    {
+        $response = $this->post('/login', ['email' => '', 'password' => '']);
+
+        $response->assertSessionHasErrors('email');
+        $message = session('errors')->first('email');
+
+        // 文言そのものではなく「日本語の文字（ひらがな・カタカナ・漢字）が入っているか」で確かめる
+        $this->assertMatchesRegularExpression('/[\p{Hiragana}\p{Katakana}\p{Han}]/u', $message);
+    }
 }
