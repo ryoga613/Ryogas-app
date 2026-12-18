@@ -386,7 +386,7 @@
 | 画面 | React ＋ TypeScript を Inertia でつなぐ。Laravel 公式の React スターターキットから始める。画面の移動は Inertia の Link と router、フォームは useForm。API は作らない |
 | 認証 | スターターキットの認証（セッション）。v2 で外部から呼ぶときにトークン認証を足す |
 | DB | MySQL 8 |
-| テスト | Pest |
+| テスト | PHPUnit（スターターキットに入っているもの） |
 | PDF | barryvdh/laravel-dompdf。日本語フォントは Noto Sans JP |
 | メール | 開発中は Mailpit。本番の送信サービスは公開前に決める |
 | サーバー | 日本国内。サービスは公開前に決める |
