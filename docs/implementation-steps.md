@@ -528,6 +528,8 @@ class RegisterCompanyTest extends TestCase
 
 - ルート（admin だけ）：`/settings/guarantee-companies` と `/settings/fixed-fees` に store・update、`POST …/{id}/toggle`（is\_active）、`POST /settings/fixed-fees/reorder`（id の並び）。画面は `GET /settings/fees`
 
+入力チェック：金額（min\_amount・fixed\_amount・固定費用の amount）は 0〜10,000,000 の整数、initial\_rate は 0〜999.99。
+
 * [ ] **Step 1:** テスト：保証会社は initial\_rate と fixed\_amount のどちらか一方だけ。is\_default を true にするとほかは false。止めたものは計算画面の選択肢に出ない。並べ替えで sort\_order が変わる。営業は 403
 * [ ] **Step 2:** FAIL → 作る → PASS → コミット「保証会社と固定費用」
 
@@ -551,6 +553,7 @@ class RegisterCompanyTest extends TestCase
 - Produces:
   - `final class CostLine { public function __construct(public ?string $code, public string $name, public int $amount, public ?string $calcNote = null, public bool $isManual = false) }`
   - `InitialCostCalculator::calculate(Property $property, CarbonImmutable $moveIn, CompanySetting $setting, ?GuaranteeCompany $guarantee, iterable $fixedFees): array{lines: list<CostLine>, total: int}`
+- 金額の端数は `Rounding::apply()` で円にする。渡すのは、この計算の中で bcmath が作った文字だけにする（画面の入力をそのまま渡さない）。おかしな金額は、入口の FormRequest で先に止める（Task 22・25・26）
 - 計算のしかたと並び順は 01 の 8章と 02 の cost\_estimate\_items の code の順。項目名：「日割り家賃（4/15〜4/30）」「日割り共益費（4/15〜4/30）」「翌月分家賃」「翌月分共益費」「翌々月分家賃」「翌々月分共益費」「敷金」「礼金」「仲介手数料（税込）」「保証料（〇〇保証）」と固定費用の name。calc\_note は「80,000 × 16/30」の形（仲介手数料は「80,000 × 1.00か月 × 1.10」、保証料は「85,000 × 50%」、最低金額のときは「最低金額」）
 
 * [ ] **Step 1: テストを書く**
@@ -597,7 +600,7 @@ class InitialCostCalculatorTest extends TestCase
 - Produces: `SaveProperty::handle(User $by, array $data, ?Property $property = null): Property`（deposit\_unit・key\_money\_unit が `months` なら 家賃 × か月 を `Rounding::Floor` で円に）
 - ルート：`/properties` に index（`?q=`、20件ずつ、新しい順）・create・store・edit・update・destroy（申込みがあれば 422「申込みに使われている物件は削除できません」）
 
-入力チェック：name 必須、rent 必須の0以上の整数、common\_fee・deposit・key\_money は0以上（か月なら 0〜12 の小数1桁）、area\_sqm 0〜9999.99、management\_company\_id は同じ会社の is\_active なもの。
+入力チェック：name 必須、rent 必須の 0〜10,000,000 の整数、common\_fee・deposit・key\_money は 0〜10,000,000 の整数（か月なら 0〜12 の小数1桁）、area\_sqm 0〜9999.99、management\_company\_id は同じ会社の is\_active なもの。
 
 - [ ] **Step 1:** テスト：登録・更新、敷金「1か月」で 80,000 が保存される、検索・ページ送り、ほかの会社の物件は 404、ほかの会社の管理会社は選べない、申込みのある物件は消せない
 - [ ] **Step 2:** FAIL → 作る（03 の 9・10章）→ PASS → コミット「物件」
@@ -610,12 +613,12 @@ class InitialCostCalculatorTest extends TestCase
 
 - Consumes: `InitialCostCalculator`
 - Produces:
-  - `SaveCostEstimate::handle(CustomerCase $case, User $by, array $data): CostEstimate`（$data：property\_id・move\_in\_date・guarantee\_company\_id・type・lines `[{code,name,amount,calc_note,is_manual}]`）。total はサーバーで lines の合計にする。property\_name に「物件名 部屋番号」。`touchLastAction()`
+  - `SaveCostEstimate::handle(CustomerCase $case, User $by, array $data): CostEstimate`（$data：property\_id・move\_in\_date・guarantee\_company\_id・type・lines `[{code,name,amount,calc_note,is_manual}]`）。lines は1〜50行（`array|min:1|max:50`）、amount は -10,000,000〜10,000,000 の整数（値引きはマイナス）。total はサーバーで lines の合計にする。合計がマイナスなら FormRequest の `after()` でエラー「合計が0円より少なくなっています」（total の列は unsigned なので、保存の前に止める）。property\_name に「物件名 部屋番号」。`touchLastAction()`
   - `MarkEstimateSent::handle(CostEstimate $e, User $by): void`：sent\_at が空のときだけ入れ、連絡（channel app・out・customer・is\_auto・body「初期費用（概算）を送りました：合計 457,332円」）を1件。2回目は何もしない
   - `CostMessage::build(CostEstimate $e): string`（文面は 01 の 8章。明細は「項目名　金額円」を1行ずつ）
 - ルート：`POST /estimates/preview`（計算だけ。JSON で lines と total）、`POST /cases/{case}/estimates`、`POST /estimates/{estimate}/sent`
 
-* [ ] **Step 1:** テスト：保存で見積もり1行と明細10行。画面から違う total を送っても lines の合計。手で直した行は is\_manual。担当でない営業は 403、ほかの会社の見積もりは 404。sent を2回呼んでも連絡は1件。CostMessage の全文を田中さんの例で比べる
+* [ ] **Step 1:** テスト：保存で見積もり1行と明細10行。画面から違う total を送っても lines の合計。手で直した行は is\_manual。51行・合計がマイナスになる値引きはエラー。担当でない営業は 403、ほかの会社の見積もりは 404。sent を2回呼んでも連絡は1件。CostMessage の全文を田中さんの例で比べる
 * [ ] **Step 2:** FAIL → 作る → PASS → コミット「見積もりの保存と文面」
 
 ### Task 27: 初期費用の画面
