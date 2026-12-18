@@ -297,7 +297,7 @@ answers の形（キーは固定。値はすべて文字列、空は null）：
 | --- | --- | --- | --- | --- |
 | id | bigint |  |  | 1 |
 | company\_id | FK companies |  | どの会社か | 1 |
-| key | string |  | 自動のやることの種類（下の表） | screening |
+| key | string（Enum TodoKey） |  | 自動のやることの種類（下の表） | screening |
 | days | smallint |  | 期限の日数（0〜60）。moved\_in だけは月数 | 3 |
 | created\_at / updated\_at | timestamp |  |  |  |
 
@@ -496,8 +496,9 @@ action の値：case.viewed・case.created・case.updated・case.status\_changed
 | UserRole | admin（管理者）・sales（営業） |
 | UserStatus | pending（承認待ち）・active（利用中）・rejected（却下）・reported（報告済み）・suspended（停止） |
 | CaseStatus | hearing（条件ヒアリング）・proposal（物件提案）・viewing（内見）・applying（申込み）・screening（審査）・contract（契約）・moved\_in（入居済み） |
-| WishSource | manual・form |
-| TodoSource | manual・auto・form・ai |
+| WishSource | manual（担当者が入力）・form（お客さんのフォーム） |
+| TodoSource | manual（手で追加）・auto（自動）・form（申込みフォーム）・ai（AI の候補） |
+| TodoKey | hearing（希望条件を聞く）・proposal（物件を提案して初期費用の概算を送る）・viewing\_schedule（内見の日程を決める）・viewing\_followup（内見の感想を聞く）・apply\_form（申込みフォームの URL を送る）・form\_submitted（申込み内容を確認して管理会社に送る）・screening（審査結果を確認する）・contract（初期費用の確定と重要事項説明の日程）・rejected（別の物件を提案する）・moved\_in（入居後の様子を聞く）。todo\_deadline\_rules.key に使う。やることの文言の全文は config/status\_todos.php に持つ |
 | MessageChannel | line（LINE）・phone（電話）・email（メール）・form（申込みフォーム）・memo（メモ）・app（アプリ） |
 | MessageDirection | in（受信）・out（送信）・note（メモ） |
 | Counterpart | customer（お客さん）・management\_company（管理会社）・landlord（大家さん） |

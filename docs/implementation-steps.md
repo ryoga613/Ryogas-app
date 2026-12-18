@@ -131,7 +131,7 @@ class SchemaTest extends TestCase
 
 ### Task 3: Enum
 
-**Files:** `app/Enums/*.php`（16個）、Test: `tests/Unit/EnumTest.php`
+**Files:** `app/Enums/*.php`（17個。9章の16個に、todo\_deadline\_rules.key 用の TodoKey を足した）、Test: `tests/Unit/EnumTest.php`
 
 **Interfaces:**
 
