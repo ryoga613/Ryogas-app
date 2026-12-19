@@ -58,6 +58,8 @@ GitHub ────── 【CI】フックと同じチェック ＋ テスト�
 - 厳しさはレベル **6**（0〜10）。
 - チェックするのは `app`・`bootstrap/app.php`・`database`・`routes`・`tests`。**`config/` は見ない**（Laravel が用意したファイルで、直すと Laravel を上げるときに比べにくくなるため）。
 - strict-rules のうち、**`dynamicCallOnStaticMethod`（静的メソッドを `->` で呼ぶのを禁止）だけ切っている**。`$request->validate()` や `$this->assertTrue()` のような、Laravel と PHPUnit のふつうの書き方まで止めてしまうため。
+- **`parseModelCastsMethod: true`** で、モデルの `casts()` の中身まで読ませている（初期値は「読まない」）。読まないと、`'role' => UserRole::class` のような変換を知らずに Enum の列を文字だと思いこみ、正しい比較をエラーにしたり、Enum と文字をくらべるまちがいを見のがしたりするため。
+- モデルには、列ごとの型を `@property` で書く（エディタの補完のため、と、Larastan がまちがえたときにすぐ気づけるように）。**列や casts を変えたら、`@property` も直す**。
 - 結果を覚えておく（キャッシュ）ので、2回目からは速い。ファイルを消したあとに「ないファイル」のエラーが出たら、`./vendor/bin/sail exec laravel.test rm -rf /tmp/phpstan` でキャッシュを消す。
 
 ### PHP_CodeSniffer（`phpcs.xml`）

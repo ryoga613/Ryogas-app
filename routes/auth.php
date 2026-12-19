@@ -6,16 +6,12 @@ use App\Http\Controllers\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Auth\EmailVerificationPromptController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
-use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\VerifyEmailController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
-    Route::get('register', [RegisteredUserController::class, 'create'])
-        ->name('register');
-
-    Route::post('register', [RegisteredUserController::class, 'store']);
-
+    // スターターキットの新規登録（register）は消した。会社に入っていない社員ができて、会社ごとのしぼりこみをすり抜けるため。
+    // 会社の登録と社員の参加は、Task 6・7 で作る
     Route::get('login', [AuthenticatedSessionController::class, 'create'])
         ->name('login');
 

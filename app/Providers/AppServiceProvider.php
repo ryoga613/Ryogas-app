@@ -2,7 +2,12 @@
 
 namespace App\Providers;
 
+use App\Models\Application;
+use App\Models\Company;
+use App\Models\CustomerCase;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -26,5 +31,15 @@ class AppServiceProvider extends ServiceProvider
         // - 読みこんでいない列を読もうとしたら、null を返さずにエラーにする
         // 本番では、お客さんの画面が止まらないように、ゆるいままにしておく。
         Model::shouldBeStrict(! $this->app->isProduction());
+
+        // 操作ログの subject_type などに、クラス名ではなく短い名前を入れる（morph map）。
+        // クラス名（App\Models\CustomerCase）で保存すると、あとでクラス名を変えたときに古い記録が読めなくなるため。
+        // enforce なので、ここにないモデルを入れようとするとエラーになる（書き忘れに気づける）
+        Relation::enforceMorphMap([
+            'customer_case' => CustomerCase::class,
+            'application' => Application::class,
+            'company' => Company::class,
+            'user' => User::class,
+        ]);
     }
 }

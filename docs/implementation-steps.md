@@ -20,6 +20,9 @@
 - 画面の文字はすべて日本語。`APP_LOCALE=ja`、`APP_FAKER_LOCALE=ja_JP`、タイムゾーン `Asia/Tokyo`
 - お金は円の整数（int）。float は使わない。率（decimal）を掛けるときは文字列のまま `bcmul` で計算し、`Rounding::apply()` で整数にする
 - 会社のデータには company\_id を付け、`BelongsToCompany` で絞る。ほかの会社のデータは 404、同じ会社で権限がなければ 403
+  - company\_id は `$fillable` に入れない（User の company\_id・role・status も）。親からの作り方（`$case->todos()->create()` など）か、1つずつの代入で入れる
+  - 画面から来た ID（案件・物件・管理会社・保証会社など）は、同じ会社のものか必ず確かめる。`Rule::exists('customer_cases', 'id')` だけでは足りない。`Rule::exists` はモデルを通らずに DB を直接見るので、会社ごとのスコープが効かないため。`->where('company_id', $user->company_id)` を足すか、モデルで探す
+  - company\_id の列がないモデル（customer\_wishes・cost\_estimate\_items・case\_status\_histories・case\_assignees）は、必ず親（案件・見積もり）から読む（`$case->wishes()` など）。URL で直接 ID を受けない
 - 保証会社・固定費用・管理会社は消さずに is\_active で止める
 - applications.answers と disclosure\_documents.content は `encrypted:array`
 - 使えるのは、status が active の社員で、会社の status が active のとき。開発者（is\_developer）は開発者用画面だけ
