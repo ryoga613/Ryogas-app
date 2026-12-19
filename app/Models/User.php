@@ -47,10 +47,9 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
-        'company_id',
-        'role',
-        'status',
         'takken_number',
+        // company_id・role・status・is_developer は入れない。権限や所属を変える列なので、
+        // 画面から来た値をまとめて入れられないようにし、承認などの Action で1つずつ代入する
     ];
 
     /**

@@ -12,6 +12,7 @@ use App\Models\Company;
 use App\Models\CustomerCase;
 use App\Models\Property;
 use App\Models\User;
+use Illuminate\Database\Eloquent\MassAssignmentException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -178,5 +179,21 @@ class ModelTest extends TestCase
     {
         $this->assertTrue(User::factory()->admin()->create()->isAdmin());
         $this->assertFalse(User::factory()->active()->create()->isAdmin());
+    }
+
+    // 権限や所属の列（role・status・company_id）は、fill() でまとめて入れられない。
+    // 画面から来た値をそのまま fill() しても、自分を管理者にしたり、ほかの会社に入ったりできないように
+    public function test_permission_columns_are_not_mass_assignable(): void
+    {
+        $user = User::factory()->active()->create();
+
+        foreach (['role' => 'admin', 'status' => 'active', 'company_id' => 999] as $column => $value) {
+            try {
+                $user->fill([$column => $value]);
+                $this->fail("{$column} が一括代入できてしまう");
+            } catch (MassAssignmentException) {
+                $this->addToAssertionCount(1); // 止まったので OK
+            }
+        }
     }
 }
