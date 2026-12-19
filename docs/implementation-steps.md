@@ -162,10 +162,10 @@ class SchemaTest extends TestCase
   - そのほか 02 の外部キーどおりの belongsTo / hasMany。`CostEstimate::items()` は sort\_order 順
   - casts：Enum の列は Enum、answers・content は `encrypted:array`、items・fields は `array`、decimal は `decimal:2`、date は `immutable_date`、datetime/timestamp は `immutable_datetime`
   - `Audit::record(string $action, Model $subject, ?User $by = null): void`（company\_id は subject の company\_id か `$by` の company\_id、ip は `request()->ip()`。$by を省くと `auth()->user()`）
-- あわせて（Factory で会社を作れるようになるので）：CI のテスト（`.github/workflows/tests.yml`）を SQLite から MySQL に変え、データベースの CHECK 制約を足すマイグレーションを作る。MySQL のときだけ足す（`DB::getDriverName() === 'mysql'`）
+- あわせて（Factory で会社を作れるようになるので）：CI のテスト（`.github/workflows/tests.yml`）を SQLite から MySQL に変え、データベースの CHECK 制約を足すマイグレーションを作る。MySQL のときだけ足す（`DB::getDriverName() === 'mysql'`）。**→ PR #13（users）と Task 4-2（CI・管理会社・保証会社）で済み**
   - users：開発者でなければ company\_id が必須（`is_developer = 1 OR company_id IS NOT NULL`）。`UserFactory` は会社を作って入れる
   - management\_companies：apply\_method に合う送り先が必須（web なら apply\_url、email なら email、fax なら fax）
-  - guarantee\_companies：is\_default が true の行は会社に1つだけ（生成列 ＋ ユニーク）
+  - guarantee\_companies：is\_default が true の行は会社に1つだけ（生成列 `default_company_id` ＋ ユニーク）
 
 * [ ] **Step 1: テストを書く**
 
@@ -533,7 +533,7 @@ class RegisterCompanyTest extends TestCase
 
 入力チェック：金額（min\_amount・fixed\_amount・固定費用の amount）は 0〜10,000,000 の整数、initial\_rate は 0〜999.99。
 
-* [ ] **Step 1:** テスト：保証会社は initial\_rate と fixed\_amount のどちらか一方だけ。is\_default を true にするとほかは false。止めたものは計算画面の選択肢に出ない。並べ替えで sort\_order が変わる。営業は 403
+* [ ] **Step 1:** テスト：保証会社は initial\_rate と fixed\_amount のどちらか一方だけ。is\_default を true にするとほかは false（DB のユニーク制約で、true は会社に1つだけ。トランザクションの中で、先にほかを false にしてから true にする）。止めたものは計算画面の選択肢に出ない。並べ替えで sort\_order が変わる。営業は 403
 * [ ] **Step 2:** FAIL → 作る → PASS → コミット「保証会社と固定費用」
 
 ### Task 23: 管理会社

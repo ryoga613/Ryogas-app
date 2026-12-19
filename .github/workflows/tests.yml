@@ -14,6 +14,23 @@ jobs:
   ci:
     runs-on: ubuntu-latest
 
+    # テストは、手元（Sail）や本番と同じ MySQL 8.4 で動かす。
+    # SQLite だと、MySQL のときだけ足している CHECK 制約がなく、そのテストもスキップされてしまうため
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: password
+          MYSQL_DATABASE: testing
+        ports:
+          - 3306:3306
+        # MySQL が起動しきるまで、次の手順に進まない
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -ppassword"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,9 +54,6 @@ jobs:
       - name: Build Assets
         run: npm run build
 
-      - name: Create SQLite Database
-        run: touch database/database.sqlite
-
       - name: Install Dependencies
         run: composer install --no-interaction --prefer-dist --optimize-autoloader
 
@@ -50,4 +64,12 @@ jobs:
         run: php artisan key:generate
 
       - name: Tests
+        # つなぎ先は環境変数で渡す（Laravel は .env より、すでにある環境変数を使う）
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: testing
+          DB_USERNAME: root
+          DB_PASSWORD: password
         run: ./vendor/bin/phpunit
