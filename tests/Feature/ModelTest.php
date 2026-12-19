@@ -12,6 +12,7 @@ use App\Models\Company;
 use App\Models\CustomerCase;
 use App\Models\Property;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +49,28 @@ class ModelTest extends TestCase
         $this->actingAs(User::factory()->create(['is_developer' => true, 'company_id' => null]));
 
         $this->assertSame(3, CustomerCase::count());
+    }
+
+    // 会社に入っていないのに開発者でもない人は、何も見えない（入口をすり抜けたときの守り）
+    public function test_user_without_company_sees_nothing(): void
+    {
+        CustomerCase::factory()->count(3)->create();
+        // DB の CHECK 制約で保存できない人なので、保存せずに make で作る（すり抜けた場合を再現する）
+        $this->actingAs(User::factory()->make(['is_developer' => false, 'company_id' => null]));
+
+        $this->assertSame(0, CustomerCase::count());
+    }
+
+    // 開発者でなければ会社が必須（DB の CHECK 制約。MySQL のときだけ）
+    public function test_db_rejects_non_developer_without_company(): void
+    {
+        if (DB::getDriverName() !== 'mysql') {
+            $this->markTestSkipped('CHECK 制約は MySQL のときだけ足している');
+        }
+
+        $this->expectException(QueryException::class);
+
+        User::factory()->create(['is_developer' => false, 'company_id' => null]);
     }
 
     // やることには案件の会社IDが自動で入る

@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * - 保存するとき：company_id が空なら自動で入れる
  *
  * ログインしていないとき（シーダー・コマンド・お客さん用フォーム）と、会社に属さない開発者は、しぼらない。
+ * 会社に属さないのに開発者でもない人は、何も見えないようにする（入口をすり抜けても、ほかの会社が見えないように）。
  */
 trait BelongsToCompany
 {
@@ -23,10 +24,24 @@ trait BelongsToCompany
     public static function bootBelongsToCompany(): void
     {
         static::addGlobalScope('company', function (Builder $query): void {
-            $companyId = auth()->user()?->company_id;
-            if ($companyId !== null) {
+            $user = auth()->user();
+
+            // ログインしていない（シーダー・コマンド・お客さん用フォーム）は、しぼらない
+            if ($user === null) {
+                return;
+            }
+
+            // 会社に入っている人は、その会社の行だけ
+            if ($user->company_id !== null) {
                 // qualifyColumn で「テーブル名.company_id」にする（JOIN したときに、どのテーブルの列かあいまいにならないように）
-                $query->where($query->qualifyColumn('company_id'), $companyId);
+                $query->where($query->qualifyColumn('company_id'), $user->company_id);
+
+                return;
+            }
+
+            // 会社がなくても見られるのは開発者だけ。それ以外は、決して成り立たない条件（1 = 0）で0行にする
+            if (! $user->is_developer) {
+                $query->whereRaw('1 = 0');
             }
         });
 

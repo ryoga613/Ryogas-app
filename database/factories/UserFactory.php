@@ -33,6 +33,9 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            // 開発者でなければ会社が必須（DB の CHECK 制約）なので、ふつうに作っても会社に入れる。
+            // 会社なしの人（開発者など）を作るときは ['company_id' => null] を渡す
+            'company_id' => Company::factory(),
         ];
     }
 
@@ -40,7 +43,6 @@ class UserFactory extends Factory
     public function active(): static
     {
         return $this->state(fn (array $attributes) => [
-            'company_id' => Company::factory(),
             'role' => UserRole::Sales,
             'status' => UserStatus::Active,
         ]);

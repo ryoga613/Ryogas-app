@@ -17,6 +17,13 @@ class AuthenticationTest extends TestCase
         $response->assertStatus(200);
     }
 
+    // スターターキットの新規登録は消した（会社に入っていない社員ができてしまうため）
+    public function test_register_screen_is_removed(): void
+    {
+        $this->get('/register')->assertNotFound();
+        $this->post('/register', ['name' => 'a', 'email' => 'a@example.com', 'password' => 'password'])->assertNotFound();
+    }
+
     public function test_users_can_authenticate_using_the_login_screen(): void
     {
         $user = User::factory()->create();
