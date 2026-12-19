@@ -29,7 +29,7 @@ class ManagementCompany extends Model
     use BelongsToCompany;
 
     /** @var list<string> */
-    protected $fillable = ['company_id', 'name', 'apply_method', 'apply_url', 'email', 'fax', 'phone', 'memo', 'is_active'];
+    protected $fillable = ['name', 'apply_method', 'apply_url', 'email', 'fax', 'phone', 'memo', 'is_active'];
 
     /** @return array<string, string> */
     protected function casts(): array

@@ -29,7 +29,7 @@ class GuaranteeCompany extends Model
 
     /** @var list<string> */
     protected $fillable = [
-        'company_id', 'name', 'initial_rate', 'base', 'min_amount', 'fixed_amount', 'is_default', 'is_active',
+        'name', 'initial_rate', 'base', 'min_amount', 'fixed_amount', 'is_default', 'is_active',
     ];
 
     /** @return array<string, string> */

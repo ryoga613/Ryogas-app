@@ -22,7 +22,7 @@ class TodoDeadlineRule extends Model
     use BelongsToCompany;
 
     /** @var list<string> */
-    protected $fillable = ['company_id', 'key', 'days'];
+    protected $fillable = ['key', 'days'];
 
     /** @return array<string, string> */
     protected function casts(): array

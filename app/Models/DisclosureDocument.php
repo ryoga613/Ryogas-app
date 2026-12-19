@@ -32,7 +32,7 @@ class DisclosureDocument extends Model
 
     /** @var list<string> */
     protected $fillable = [
-        'company_id', 'application_id', 'disclosure_template_id', 'status', 'content', 'takken_user_id',
+        'application_id', 'disclosure_template_id', 'status', 'content', 'takken_user_id',
         'finalized_at', 'created_by', 'approved_by', 'approved_at',
     ];
 

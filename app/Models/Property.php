@@ -42,7 +42,7 @@ class Property extends Model
 
     /** @var list<string> */
     protected $fillable = [
-        'company_id', 'management_company_id', 'name', 'room_number', 'address', 'layout', 'area_sqm',
+        'management_company_id', 'name', 'room_number', 'address', 'layout', 'area_sqm',
         'rent', 'common_fee', 'deposit', 'key_money', 'available_from', 'equipment', 'memo',
     ];
 

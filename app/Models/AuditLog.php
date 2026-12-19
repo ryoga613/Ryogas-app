@@ -28,7 +28,7 @@ class AuditLog extends Model
     public const UPDATED_AT = null;
 
     /** @var list<string> */
-    protected $fillable = ['company_id', 'user_id', 'action', 'subject_type', 'subject_id', 'ip_address'];
+    protected $fillable = ['user_id', 'action', 'subject_type', 'subject_id', 'ip_address'];
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo

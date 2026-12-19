@@ -44,7 +44,7 @@ class CustomerCase extends Model
 
     /** @var list<string> */
     protected $fillable = [
-        'company_id', 'nickname', 'referral_source', 'memo', 'status', 'viewing_date',
+        'nickname', 'referral_source', 'memo', 'status', 'viewing_date',
         'has_new_contact', 'last_action_at', 'deleted_by',
     ];
 

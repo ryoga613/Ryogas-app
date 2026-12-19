@@ -33,7 +33,7 @@ class CostEstimate extends Model
 
     /** @var list<string> */
     protected $fillable = [
-        'company_id', 'customer_case_id', 'property_id', 'property_name', 'move_in_date', 'type',
+        'customer_case_id', 'property_id', 'property_name', 'move_in_date', 'type',
         'guarantee_company_id', 'total', 'created_by', 'sent_at',
     ];
 

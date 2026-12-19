@@ -23,7 +23,7 @@ class PropertyDisclosure extends Model
     use BelongsToCompany;
 
     /** @var list<string> */
-    protected $fillable = ['company_id', 'property_id', 'items', 'updated_by'];
+    protected $fillable = ['property_id', 'items', 'updated_by'];
 
     /** @return array<string, string> */
     protected function casts(): array

@@ -31,7 +31,7 @@ class CompanySetting extends Model
 
     /** @var list<string> */
     protected $fillable = [
-        'company_id', 'brokerage_fee_months', 'tax_rate', 'proration_method', 'prorate_common_fee',
+        'brokerage_fee_months', 'tax_rate', 'proration_method', 'prorate_common_fee',
         'rounding', 'next_next_month_from_day', 'form_link_expire_days', 'disclosure_template_id',
     ];
 

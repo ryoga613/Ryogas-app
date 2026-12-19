@@ -20,14 +20,16 @@ final class Audit
         // 省いたら、ログイン中の人
         $by ??= auth()->user();
 
-        AuditLog::create([
-            'company_id' => self::companyIdOf($subject) ?? $by?->company_id,
+        $log = new AuditLog([
             'user_id' => $by?->id,
             'action' => $action,
             'subject_type' => $subject->getMorphClass(), // 'customer_case' など（AppServiceProvider の morph map）
             'subject_id' => $subject->getKey(),
             'ip_address' => request()->ip(),
         ]);
+        // company_id は $fillable にないので、1つずつ代入する
+        $log->company_id = self::companyIdOf($subject) ?? $by?->company_id;
+        $log->save();
     }
 
     // 会社そのものなら自分の id、それ以外は company_id の列

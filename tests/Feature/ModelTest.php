@@ -196,4 +196,18 @@ class ModelTest extends TestCase
             }
         }
     }
+
+    // 会社ごとにしぼるモデルの company_id も、fill() でまとめて入れられない。
+    // 画面から来た値に company_id がまざっても、ほかの会社のデータを作れないように
+    public function test_company_id_is_not_mass_assignable_on_company_models(): void
+    {
+        foreach ([new Property, new CustomerCase, new Application] as $model) {
+            try {
+                $model->fill(['company_id' => 999]);
+                $this->fail($model::class.' の company_id が一括代入できてしまう');
+            } catch (MassAssignmentException) {
+                $this->addToAssertionCount(1); // 止まったので OK
+            }
+        }
+    }
 }

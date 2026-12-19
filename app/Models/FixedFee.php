@@ -25,7 +25,7 @@ class FixedFee extends Model
     use BelongsToCompany;
 
     /** @var list<string> */
-    protected $fillable = ['company_id', 'code', 'name', 'amount', 'default_on', 'is_active', 'sort_order'];
+    protected $fillable = ['code', 'name', 'amount', 'default_on', 'is_active', 'sort_order'];
 
     /** @return array<string, string> */
     protected function casts(): array

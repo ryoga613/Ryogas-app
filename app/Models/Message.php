@@ -34,7 +34,7 @@ class Message extends Model
 
     /** @var list<string> */
     protected $fillable = [
-        'company_id', 'customer_case_id', 'channel', 'direction', 'counterpart', 'body',
+        'customer_case_id', 'channel', 'direction', 'counterpart', 'body',
         'is_auto', 'occurred_at', 'created_by', 'external_id',
     ];
 

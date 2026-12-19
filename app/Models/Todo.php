@@ -32,7 +32,7 @@ class Todo extends Model
 
     /** @var list<string> */
     protected $fillable = [
-        'company_id', 'customer_case_id', 'title', 'due_date', 'completed_at', 'source', 'auto_key', 'message_id', 'created_by',
+        'customer_case_id', 'title', 'due_date', 'completed_at', 'source', 'auto_key', 'message_id', 'created_by',
     ];
 
     /** @return array<string, string> */

@@ -42,7 +42,7 @@ class Application extends Model
 
     /** @var list<string> */
     protected $fillable = [
-        'company_id', 'customer_case_id', 'property_id', 'method', 'status', 'form_token', 'form_expires_at',
+        'customer_case_id', 'property_id', 'method', 'status', 'form_token', 'form_expires_at',
         'answers', 'form_submitted_at', 'sent_at', 'result_at', 'memo', 'created_by',
     ];
 
