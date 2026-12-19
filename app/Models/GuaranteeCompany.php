@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $min_amount
  * @property int|null $fixed_amount
  * @property bool $is_default
+ * @property-read int|null $default_company_id is_default のときだけ company_id が入る、DB が計算する列（MySQL だけ。書かない）
  * @property bool $is_active
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at

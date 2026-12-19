@@ -76,6 +76,16 @@ GitHub ────── 【CI】フックと同じチェック ＋ テスト�
 - もとからのルール（JavaScript・TypeScript・React の推奨）に、`no-empty`・`prefer-const`・`no-param-reassign` を足している。
 - Prettier とけんかするルールは `eslint-config-prettier` で切っている。
 
+### テストの DB（`phpunit.xml`・`.github/workflows/tests.yml`）
+- テストは、手元（Sail）でも CI でも **MySQL 8.4** で動かす（本番と同じ）。CI は services で MySQL のコンテナを横で動かし、つなぎ先を環境変数で渡している。
+- SQLite は使わない。CHECK 制約などは書き方が DB ごとにちがうので、**MySQL のときだけ足している**（`DB::getDriverName() === 'mysql'`）。SQLite でテストすると、制約がないまま ✅ になってしまうため。
+- 制約のテストは `tests/Feature/DatabaseConstraintTest.php` と `tests/Feature/ModelTest.php`。MySQL でないときはスキップする。
+
+### マイグレーション（本番が動きだしたあと）
+- **データの入ったテーブルに制約を足すマイグレーションは、1ファイルに1つの命令だけにする。足す前に、制約を破っている行がないかを確かめる。**
+- **なぜ**：MySQL では、テーブルの形を変える命令（DDL）は失敗しても巻き戻らない。1ファイルに命令が2つ以上あり、あとの命令が失敗すると、前の命令だけが DB に残る。Laravel はそのマイグレーションを「終わっていない」と記録するので、もう一度流すと「もうある」と止まり、手で消さないと進めなくなる。
+- 本番がまだないうちは、マイグレーションは空のテーブルに流れるので、この問題は起きない（例：`2026_12_20_000001_add_constraints_to_management_and_guarantee_companies.php` は命令が2つあるが、本番を作るときは空のテーブルに流れる）。
+
 ## 5. ルールを外すときの決まり
 
 - まず、**コードを直せないか**考える。
