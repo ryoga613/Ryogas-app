@@ -16,6 +16,10 @@ parameters:
         - routes
         - tests
 
+    # モデルの casts() の中身まで読む（初期値は false で、読まない）。
+    # 読まないと 'role' => UserRole::class のような変換を知らず、Enum の列を文字だと思いこんでしまうため
+    parseModelCastsMethod: true
+
     strictRules:
         # 「静的メソッドを -> で呼ぶのは禁止」のルールだけ切る。
         # $request->validate() や $this->assertTrue() など、
