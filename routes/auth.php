@@ -12,11 +12,16 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
     // スターターキットの新規登録（register）は消した。会社に入っていない社員ができて、会社ごとのしぼりこみをすり抜けるため。
-    // 会社の登録はここ。社員の参加は Task 7、登録の画面（GET /register）は Task 11 で作る。
+    // 会社の登録と、会社コードでの参加はここ。登録の画面（GET /register）は Task 11 で作る。
     // 機械で大量に登録されて、開発者へのメールがあふれないように、1分に6回までにする
     Route::post('register/company', [RegisterController::class, 'storeCompany'])
         ->middleware('throttle:6,1')
         ->name('register.company');
+
+    // 会社コードの総当たりと、管理者へのメールがあふれるのを防ぐため、こちらも1分に6回まで
+    Route::post('register/join', [RegisterController::class, 'storeJoin'])
+        ->middleware('throttle:6,1')
+        ->name('register.join');
 
     Route::get('login', [AuthenticatedSessionController::class, 'create'])
         ->name('login');
