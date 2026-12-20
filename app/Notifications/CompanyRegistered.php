@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Company;
 use App\Models\User;
+use App\Support\MailText;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -29,9 +30,10 @@ class CompanyRegistered extends Notification
         return (new MailMessage)
             ->subject("新しい会社の登録：{$this->company->name}")
             ->line('新しい会社が登録されました。内容を確かめて、承認してください。')
-            ->line("会社名：{$this->company->name}")
-            ->line("宅建業の免許番号：{$this->company->license_number}")
-            ->line("管理者：{$this->admin->name}（{$this->admin->email}）")
+            // 入力された文字は、Markdown として読まれないように MailText::escape を通す
+            ->line('会社名：'.MailText::escape($this->company->name))
+            ->line('宅建業の免許番号：'.MailText::escape($this->company->license_number))
+            ->line('管理者：'.MailText::escape($this->admin->name).'（'.MailText::escape($this->admin->email).'）')
             // 開発者用画面は Task 9 で作る
             ->action('開発者用画面を開く', url('/developer/companies'))
             ->line('このメールは送信専用です');

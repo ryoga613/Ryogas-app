@@ -12,7 +12,10 @@ use App\Models\User;
 use App\Notifications\CompanyRegistered;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use RuntimeException;
 use Tests\TestCase;
 
 class RegisterCompanyTest extends TestCase
@@ -102,6 +105,39 @@ class RegisterCompanyTest extends TestCase
         $this->assertSame(UserRole::Admin, $user->role);
         $this->assertSame(UserStatus::Active, $user->status);
         $this->assertNotSame(999, $user->company_id);
+    }
+
+    // メールの送信に失敗しても、登録・ログイン・確認画面への移動までは済ませる（確認メールは画面から送り直せる）
+    public function test_registration_completes_even_if_sending_mail_fails(): void
+    {
+        User::factory()->developer()->create();
+        // メールを送る直前に、メールサーバーが落ちているときと同じように例外を投げる
+        Event::listen(MessageSending::class, function (): void {
+            throw new RuntimeException('メールサーバーにつながりません');
+        });
+
+        $this->post('/register/company', $this->validInput())
+            ->assertRedirect(route('verification.notice', absolute: false));
+
+        $user = User::query()->where('email', 'watanabe@a.test')->sole();
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame(1, Company::query()->count());
+    }
+
+    // 会社名などに Markdown のリンクを書いても、開発者へのメールでは押せるリンクにならない
+    public function test_inputs_are_not_rendered_as_links_in_developer_mail(): void
+    {
+        $company = Company::factory()->pending()->create([
+            'name' => '[開発者用画面で承認する](https://phish.example/login)',
+        ]);
+        $admin = User::factory()->create(['name' => '**渡辺**']);
+        $dev = User::factory()->developer()->create();
+
+        $html = (string) (new CompanyRegistered($company, $admin))->toMail($dev)->render();
+
+        $this->assertStringNotContainsString('phish.example/login"', $html);
+        $this->assertStringContainsString('[開発者用画面で承認する](https://phish.example/login)', $html);
+        $this->assertStringNotContainsString('<strong>渡辺</strong>', $html);
     }
 
     // ログイン中の人は登録できない

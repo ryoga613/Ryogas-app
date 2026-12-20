@@ -12,6 +12,7 @@ use App\Support\JoinCode;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Throwable;
 
 /**
  * はじめて使う会社を登録する。会社（承認待ち）・管理者・会社の設定を作り、
@@ -49,12 +50,23 @@ final class RegisterCompany
             return [$company, $admin];
         });
 
-        // 知らせは、登録が確定してから出す（途中で失敗したのに、メールだけ届くことがないように）
-        event(new Registered($admin)); // 確認メールを送る
-        Notification::send(
-            User::query()->where('is_developer', true)->get(),
-            new CompanyRegistered($company, $admin),
-        );
+        // 知らせは、登録が確定してから出す（途中で失敗したのに、メールだけ届くことがないように）。
+        // メールの送信に失敗しても、登録は確定しているので、ログインと確認画面への移動までは必ず済ませる。
+        // 失敗はログに残す（report）。確認メールは画面から送り直せ、承認待ちの会社は開発者用画面に出る
+        try {
+            event(new Registered($admin)); // 確認メールを送る
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        try {
+            Notification::send(
+                User::query()->where('is_developer', true)->get(),
+                new CompanyRegistered($company, $admin),
+            );
+        } catch (Throwable $e) {
+            report($e);
+        }
 
         return $admin;
     }
