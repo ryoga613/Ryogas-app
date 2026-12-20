@@ -21,4 +21,12 @@ class DashboardTest extends TestCase
 
         $this->get('/dashboard')->assertOk();
     }
+
+    // メールアドレスを確かめていない人は、確認の画面へ戻される
+    public function test_unverified_users_are_redirected_to_the_verification_notice(): void
+    {
+        $this->actingAs(User::factory()->unverified()->create());
+
+        $this->get('/dashboard')->assertRedirect(route('verification.notice', absolute: false));
+    }
 }
