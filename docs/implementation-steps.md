@@ -253,20 +253,20 @@ return [
 
 ### Task 6: 会社を登録する
 
-**Files:** `app/Actions/Company/RegisterCompany.php`、`app/Support/JoinCode.php`、`app/Rules/NotBlockedEmail.php`、`app/Http/Requests/Auth/RegisterCompanyRequest.php`、`app/Http/Controllers/Auth/RegisterController.php`、`app/Notifications/CompanyRegistered.php`、Test: `tests/Feature/Auth/RegisterCompanyTest.php`
+**Files:** `app/Actions/Company/RegisterCompany.php`、`app/Support/JoinCode.php`、`app/Rules/NotBlockedEmail.php`、`app/Http/Requests/Auth/RegisterCompanyRequest.php`、`app/Http/Controllers/Auth/RegisterController.php`、`app/Notifications/CompanyRegistered.php`、Test: `tests/Feature/Auth/RegisterCompanyTest.php`、`tests/Feature/JoinCodeTest.php`
 
 **Interfaces:**
 
 - Consumes: `CreateCompanyDefaults`
 - Produces: `RegisterCompany::handle(array $input): User`、`JoinCode::generate(): string`（重ならないまで作り直す）、`JoinCode::normalize(string $s): string`、ルール `NotBlockedEmail`
-- ルート：`GET /register`、`POST /register/company`（スターターキットの登録を置き換える）
+- ルート：`POST /register/company`（スターターキットの登録を置き換える。`throttle:6,1`）。登録の画面 `GET /register` は Task 11 で作る
 
-1つのトランザクションで：companies（status pending、join\_code）、users（admin・active・メール未認証）、`CreateCompanyDefaults`。そのあとログインさせ、確認メールと、開発者全員（is\_developer）に CompanyRegistered。
+1つのトランザクションで：companies（status pending、join\_code）、users（admin・active・メール未認証）、`CreateCompanyDefaults`。そのあとログインさせ、確認メールと、開発者全員（is\_developer）に CompanyRegistered。知らせはトランザクションが確定してから出す。確認メールを送るため、User は `MustVerifyEmail` を実装する。
 
-- [ ] **Step 1: テストを書く**
+- [x] **Step 1: テストを書く**
 
 ```php
-// tests/Feature/Company/RegisterCompanyTest.php
+// tests/Feature/Auth/RegisterCompanyTest.php
 class RegisterCompanyTest extends TestCase
 {
     use RefreshDatabase;
@@ -279,7 +279,7 @@ class RegisterCompanyTest extends TestCase
         $this->post('/register/company', [
             'company_name' => 'A不動産株式会社', 'license_number' => '大阪府知事(1)第12345号', 'name' => '渡辺', 'email' => 'Watanabe@A.test',
             'password' => 'password1234', 'password_confirmation' => 'password1234',
-        ])->assertRedirect('/email/verify');
+        ])->assertRedirect(route('verification.notice', absolute: false)); // /verify-email
 
         $user = User::firstWhere('email', 'watanabe@a.test');
         $this->assertSame(UserRole::Admin, $user->role);
@@ -294,7 +294,7 @@ class RegisterCompanyTest extends TestCase
 
 あわせて：会社名と宅建業の免許番号は必須（免許番号は50文字まで。書き方は決めない）。メールアドレスは小文字で保存する。blocked\_emails にあるメールアドレス（大文字小文字を問わない）は `email` に「このメールアドレスは登録できません」。同じメールアドレスの2回目はエラー。
 
-- [ ] **Step 2:** FAIL → 作る → PASS → コミット「会社の登録」
+- [x] **Step 2:** FAIL → 作る → PASS → コミット「会社の登録」
 
 ### Task 7: 会社コードで参加する
 
