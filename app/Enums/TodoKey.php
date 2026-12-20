@@ -2,7 +2,7 @@
 
 namespace App\Enums;
 
-// 自動で入るやることの種類（todo_deadline_rules.key）。文言の全文は config/status_todos.php に持つ
+// 自動で入るやることの種類（todos.auto_key に入る）。文言と期限の日数は config/status_todos.php に持つ
 enum TodoKey: string
 {
     case Hearing = 'hearing';
