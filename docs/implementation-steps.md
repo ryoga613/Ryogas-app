@@ -96,7 +96,7 @@
 
 **Interfaces:**
 
-- Produces: `02-table-design.md` のとおりの22テーブル
+- Produces: `02-table-design.md` のとおりの22テーブル（そのうち todo\_deadline\_rules は Task 5 でやめたので、今は21）
 
 作る順番：companies → users に列を足す → blocked\_emails → disclosure\_templates → company\_settings・todo\_deadline\_rules・guarantee\_companies・fixed\_fees・management\_companies → properties → property\_disclosures → customer\_cases → customer\_wishes・case\_assignees・case\_status\_histories → messages → todos → applications → cost\_estimates・cost\_estimate\_items → disclosure\_documents → audit\_logs。消えたときの動き（cascade・null にする・restrict）とユニーク・インデックスは 02 の各表のとおり。書いていない外部キーは restrict。
 
@@ -134,7 +134,7 @@ class SchemaTest extends TestCase
 
 ### Task 3: Enum
 
-**Files:** `app/Enums/*.php`（17個。9章の16個に、todo\_deadline\_rules.key 用の TodoKey を足した）、Test: `tests/Unit/EnumTest.php`
+**Files:** `app/Enums/*.php`（17個。9章の16個に、自動のやることの種類（todos.auto\_key）用の TodoKey を足した）、Test: `tests/Unit/EnumTest.php`
 
 **Interfaces:**
 
@@ -155,10 +155,10 @@ class SchemaTest extends TestCase
 
 - Produces:
   - `BelongsToCompany`：ログイン中で company\_id がある人なら `where company_id = その人の company_id` のグローバルスコープ。保存時に company\_id が空なら、`customer_case_id` があればその案件の company\_id、なければログイン中の人の company\_id。ログインしていないとき（シーダー・コマンド・お客さん用フォーム）は絞らない
-  - 付けるモデル：CustomerCase、Todo、Message、Application、CostEstimate、Property、PropertyDisclosure、ManagementCompany、GuaranteeCompany、FixedFee、CompanySetting、TodoDeadlineRule、DisclosureDocument、AuditLog（User・Company・BlockedEmail・DisclosureTemplate には付けない）
+  - 付けるモデル：CustomerCase、Todo、Message、Application、CostEstimate、Property、PropertyDisclosure、ManagementCompany、GuaranteeCompany、FixedFee、CompanySetting、TodoDeadlineRule、DisclosureDocument、AuditLog（User・Company・BlockedEmail・DisclosureTemplate には付けない）。TodoDeadlineRule は Task 5 で表ごとやめた
   - `CustomerCase`（SoftDeletes）：`wishes()`、`currentWish()`（latestOfMany）、`assignees()`（belongsToMany User、pivot is\_primary、withTimestamps）、`primaryAssignee(): ?User`、`statusHistories()`（新しい順）、`todos()`、`openTodos()`、`messages()`（occurred\_at の新しい順）、`applications()`、`costEstimates()`、`touchLastAction(): void`（last\_action\_at を今にして保存）
   - `User`：`company()`、`assignedCases()`、`isAdmin(): bool`、`canUseApp(): bool`（status active かつ（開発者 か 会社が active））
-  - `Company`：`users()`、`admins()`、`setting()`（hasOne）、`deadlineRules()`、`guaranteeCompanies()`、`fixedFees()`、`managementCompanies()`、`properties()`、`customerCases()`
+  - `Company`：`users()`、`admins()`、`setting()`（hasOne）、`deadlineRules()`（Task 5 で消した）、`guaranteeCompanies()`、`fixedFees()`、`managementCompanies()`、`properties()`、`customerCases()`
   - そのほか 02 の外部キーどおりの belongsTo / hasMany。`CostEstimate::items()` は sort\_order 順
   - casts：Enum の列は Enum、answers・content は `encrypted:array`、items・fields は `array`、decimal は `decimal:2`、date は `immutable_date`、datetime/timestamp は `immutable_datetime`
   - `Audit::record(string $action, Model $subject, ?User $by = null): void`（company\_id は subject の company\_id か `$by` の company\_id、ip は `request()->ip()`。$by を省くと `auth()->user()`）
@@ -221,32 +221,32 @@ class ModelTest extends TestCase
 
 **Interfaces:**
 
-- Produces（後のテストが使う）：`User::factory()->active()`・`->admin()`・`->pending()`・`->suspended()`・`->developer()`、`Company::factory()->active()`・`->pending()`（Company の factory は active を初期値にし、`CreateCompanyDefaults` を呼んで設定と期限のルールも作る）、`CustomerCase::factory()->status(CaseStatus $s)`・`->assignedTo(User $u, bool $primary = true)`、`Todo::factory()->due(string $date)`・`->done()`、`Property::factory()->withManagementCompany(ApplyMethod $m)`、`GuaranteeCompany::factory()->rate(string $rate, ?int $min)`・`->fixed(int $amount)`
-- Produces: `CreateCompanyDefaults::handle(Company $c): void`：company\_settings を初期値（02 の 4章）で1行、todo\_deadline\_rules を `config('status_todos')` の初期の日数で10行
-- `config/status_todos.php` の形（自動のやることの文言はここだけに書く）：
+- Produces（後のテストが使う）：`User::factory()->active()`・`->admin()`・`->pending()`・`->suspended()`・`->developer()`、`Company::factory()->active()`・`->pending()`（Company の factory は active を初期値にし、`CreateCompanyDefaults` を呼んで設定も作る）、`CustomerCase::factory()->status(CaseStatus $s)`・`->assignedTo(User $u, bool $primary = true)`、`Todo::factory()->due(string $date)`・`->done()`・`->auto(TodoKey $key)`、`Property::factory()->withManagementCompany(ApplyMethod $m)`、`GuaranteeCompany::factory()->rate(string $rate, ?int $min)`・`->fixed(int $amount)`
+- Produces: `CreateCompanyDefaults::handle(Company $c): CompanySetting`：company\_settings を初期値（02 の 4章）で1行
+- `config/status_todos.php` の形（自動のやることの文言と期限の日数はここだけに書く。全社共通で、会社ごとには変えない）：
 
 ```
 return [
-    // 'キー' => ['rule' => todo_deadline_rules.key, 'titles' => [...], 'days' => 初期の日数, 'unit' => 'days'|'months', 'from' => 'today'|'viewing_date']
-    'hearing'              => ['rule' => 'hearing', 'titles' => ['希望条件を聞く'], 'days' => 1],
-    'proposal'             => ['rule' => 'proposal', 'titles' => ['物件を提案して初期費用の概算を送る'], 'days' => 2],
-    'viewing_schedule'     => ['rule' => 'viewing_schedule', 'titles' => ['内見の日程を決める'], 'days' => 1],
-    'viewing_followup'     => ['rule' => 'viewing_followup', 'titles' => ['内見の感想を聞く'], 'days' => 1, 'from' => 'viewing_date'],
-    'apply_form_email_fax' => ['rule' => 'apply_form', 'titles' => ['申込みフォームのURLを送る'], 'days' => 0],
-    'apply_form_web'       => ['rule' => 'apply_form', 'titles' => ['管理会社の申込みURLを送る'], 'days' => 0],
-    'form_submitted'       => ['rule' => 'form_submitted', 'titles' => ['申込み内容を確認して管理会社に送る'], 'days' => 0],
-    'screening'            => ['rule' => 'screening', 'titles' => ['審査結果を確認する'], 'days' => 3],
-    'contract'             => ['rule' => 'contract', 'titles' => ['初期費用を確定して送る', '重要事項説明の日程を決める'], 'days' => 1],
-    'rejected'             => ['rule' => 'rejected', 'titles' => ['別の物件を提案する'], 'days' => 1],
-    'moved_in'             => ['rule' => 'moved_in', 'titles' => ['入居後の様子を聞く'], 'days' => 1, 'unit' => 'months'],
+    // 'キー' => ['auto_key' => todos.auto_key（Enum TodoKey）, 'titles' => [...], 'days' => 日数, 'unit' => 'days'|'months', 'from' => 'today'|'viewing_date']
+    'hearing'              => ['auto_key' => 'hearing', 'titles' => ['希望条件を聞く'], 'days' => 1],
+    'proposal'             => ['auto_key' => 'proposal', 'titles' => ['物件を提案して初期費用の概算を送る'], 'days' => 2],
+    'viewing_schedule'     => ['auto_key' => 'viewing_schedule', 'titles' => ['内見の日程を決める'], 'days' => 1],
+    'viewing_followup'     => ['auto_key' => 'viewing_followup', 'titles' => ['内見の感想を聞く'], 'days' => 1, 'from' => 'viewing_date'],
+    'apply_form_email_fax' => ['auto_key' => 'apply_form', 'titles' => ['申込みフォームのURLを送る'], 'days' => 0],
+    'apply_form_web'       => ['auto_key' => 'apply_form', 'titles' => ['管理会社の申込みURLを送る'], 'days' => 0],
+    'form_submitted'       => ['auto_key' => 'form_submitted', 'titles' => ['申込み内容を確認して管理会社に送る'], 'days' => 0],
+    'screening'            => ['auto_key' => 'screening', 'titles' => ['審査結果を確認する'], 'days' => 3],
+    'contract'             => ['auto_key' => 'contract', 'titles' => ['初期費用を確定して送る', '重要事項説明の日程を決める'], 'days' => 1],
+    'rejected'             => ['auto_key' => 'rejected', 'titles' => ['別の物件を提案する'], 'days' => 1],
+    'moved_in'             => ['auto_key' => 'moved_in', 'titles' => ['入居後の様子を聞く'], 'days' => 1, 'unit' => 'months'],
 ];
 ```
 
-（rule は10種類。apply\_form\_email\_fax と apply\_form\_web は同じ rule の日数を使う。）
+（auto\_key は10種類。apply\_form\_email\_fax と apply\_form\_web は、どちらも auto\_key が apply\_form。期限の日数を会社ごとに変える表 todo\_deadline\_rules は、作ったが Task 5 でやめた。日付は作ったときに todos.due\_date に入れ、ずれたら1件ずつ直す。）
 
 シーダーの中身は `02-table-design.md` の10章のとおり。DisclosureTemplateSeeder は本番でも流す（「標準の賃貸重説」1行）。
 
-- [ ] **Step 1:** テスト：`$this->seed()` のあと、Company が3（active 2・pending 1）、A不動産の案件が14、田中さんが screening で has\_new\_contact true、A不動産の todo\_deadline\_rules が10行、`dev@example.com` が is\_developer
+- [ ] **Step 1:** テスト：`$this->seed()` のあと、Company が3（active 2・pending 1）、A不動産の案件が14、田中さんが screening で has\_new\_contact true、どの会社にも company\_settings が1行、`dev@example.com` が is\_developer
 - [ ] **Step 2:** FAIL → 作る → PASS → `sail artisan migrate:fresh --seed` がエラーなし → コミット「テストデータ」
 
 ## ② 会社と社員
@@ -287,7 +287,6 @@ class RegisterCompanyTest extends TestCase
         $this->assertSame(CompanyStatus::Pending, $user->company->status);
         $this->assertMatchesRegularExpression('/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/', $user->company->join_code);
         $this->assertSame('10.00', $user->company->setting->tax_rate);
-        $this->assertSame(10, $user->company->deadlineRules()->count());
         Notification::assertSentTo($dev, CompanyRegistered::class);
     }
 }
@@ -375,7 +374,7 @@ class RegisterCompanyTest extends TestCase
 **Interfaces:**
 
 - Produces:
-  - `CreateAutoTodos::handle(CustomerCase $case, string $key): Collection<Todo>`：`config("status_todos.$key")` の titles ごとに1件。日数は案件の会社の todo\_deadline\_rules（rule のキー）、なければ config の days。期限は from が viewing\_date なら内見日 ＋ days、それ以外は今日 ＋ days（unit が months なら addMonthsNoOverflow）。source は key が form\_submitted なら form、ほかは auto。auto\_key に key
+  - `CreateAutoTodos::handle(CustomerCase $case, string $key): Collection<Todo>`：`config("status_todos.$key")` の titles ごとに1件。日数は config の days（全社共通）。期限は from が viewing\_date なら内見日 ＋ days、それ以外は今日 ＋ days（unit が months なら addMonthsNoOverflow）。source は key が form\_submitted なら form、ほかは auto。auto\_key に key
   - `CreateCustomerCase::handle(User $by, array $data): CustomerCase`
 - ルート：`GET /cases/create`、`POST /cases`
 
@@ -453,7 +452,7 @@ class RegisterCompanyTest extends TestCase
 
 **Interfaces:**
 
-- Produces: `AddTodo::handle(CustomerCase $case, User $by, string $title, ?string $dueDate): Todo`、`ToggleTodo::handle(Todo $todo, User $by): Todo`、`UpdateTodo::handle(Todo $todo, User $by, array $data): Todo`、`DeleteTodo::handle(Todo $todo, User $by): void`（手で足したものだけ）。どれも案件の `touchLastAction()`
+- Produces: `AddTodo::handle(CustomerCase $case, User $by, string $title, ?string $dueDate): Todo`、`ToggleTodo::handle(Todo $todo, User $by): Todo`、`UpdateTodo::handle(Todo $todo, User $by, array $data): Todo`（自動のやることも期限を直せる。予定がずれたときはここで直す）、`DeleteTodo::handle(Todo $todo, User $by): void`（手で足したものだけ）。どれも案件の `touchLastAction()`
 - ルート：`POST /cases/{case}/todos`、`PATCH /todos/{todo}`、`POST /todos/{todo}/toggle`、`DELETE /todos/{todo}`
 
 * [ ] **Step 1:** テスト：追加で source manual・created\_by。完了で completed\_at、もう一度で null。期限なしでも追加できる。title が空・100文字超はエラー。自動のやることは消せない（403）。担当でない営業は 403、ほかの会社のやることは 404
@@ -509,18 +508,18 @@ class RegisterCompanyTest extends TestCase
 
 ## ④ お金と物件
 
-### Task 21: 会社設定（会社情報・計算ルール・自動ToDoの期限）
+### Task 21: 会社設定（会社情報・計算ルール）
 
-**Files:** `app/Http/Controllers/Settings/{CompanyController,RuleController,TodoDeadlineController}.php`、FormRequest、`resources/js/pages/settings/{layout,company,rules,todo-deadlines}.tsx`、Test: `tests/Feature/Settings/SettingsTest.php`
+**Files:** `app/Http/Controllers/Settings/{CompanyController,RuleController}.php`、FormRequest、`resources/js/pages/settings/{layout,company,rules}.tsx`、Test: `tests/Feature/Settings/SettingsTest.php`
 
 **Interfaces:**
 
-- ルート（admin だけ）：`GET|PUT /settings/company`、`GET|PUT /settings/rules`、`POST /settings/rules/example`（例の計算を返す。Task 24 の後でつなぐ）、`GET|PUT /settings/todo-deadlines`、`POST /settings/todo-deadlines/reset`
-- Produces: 設定の枠 `settings/layout`（6つのタブ。03 の 14章）
+- ルート（admin だけ）：`GET|PUT /settings/company`、`GET|PUT /settings/rules`、`POST /settings/rules/example`（例の計算を返す。Task 24 の後でつなぐ）
+- Produces: 設定の枠 `settings/layout`（5つのタブ。03 の 14章）
 
-入力チェック：brokerage\_fee\_months 0〜2、tax\_rate 0〜30、next\_next\_month\_from\_day null か 1〜31、form\_link\_expire\_days 1〜30、期限の日数 0〜60（moved\_in は 0〜12）。
+入力チェック：brokerage\_fee\_months 0〜2、tax\_rate 0〜30、next\_next\_month\_from\_day null か 1〜31、form\_link\_expire\_days 1〜30。
 
-- [ ] **Step 1:** テスト：管理者が保存できる、営業は 403、範囲外はエラー、期限を初期値に戻すと config の days に戻る、変えた日数が次の自動のやることに使われる
+- [ ] **Step 1:** テスト：管理者が保存できる、営業は 403、範囲外はエラー
 - [ ] **Step 2:** FAIL → 作る → PASS → コミット「会社設定」
 
 ### Task 22: 保証会社と固定費用

@@ -61,12 +61,6 @@ class Company extends Model
         return $this->hasOne(CompanySetting::class);
     }
 
-    /** @return HasMany<TodoDeadlineRule, $this> */
-    public function deadlineRules(): HasMany
-    {
-        return $this->hasMany(TodoDeadlineRule::class);
-    }
-
     /** @return HasMany<GuaranteeCompany, $this> */
     public function guaranteeCompanies(): HasMany
     {

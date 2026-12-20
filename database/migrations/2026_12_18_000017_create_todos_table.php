@@ -17,7 +17,7 @@ return new class extends Migration
             $table->date('due_date')->nullable();
             $table->timestamp('completed_at')->nullable(); // 未完了は null
             $table->string('source'); // Enum TodoSource
-            $table->string('auto_key')->nullable(); // todo_deadline_rules.key と同じ
+            $table->string('auto_key')->nullable(); // Enum TodoKey（自動のやることの種類）
             $table->foreignId('message_id')->nullable()->constrained()->nullOnDelete(); // v1.5
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();

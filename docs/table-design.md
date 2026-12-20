@@ -4,7 +4,7 @@
 
 ## 1. テーブル一覧
 
-v1.0 で作るテーブルは 22。重説（D）の画面は v1.25 だが、テーブルは最初にまとめて作る。Laravel に最初からある password\_reset\_tokens・sessions・jobs・cache などは省く。
+v1.0 で作るテーブルは 21（自動のやることの期限の日数を会社ごとに持つ todo\_deadline\_rules は、Task 5 でやめた）。重説（D）の画面は v1.25 だが、テーブルは最初にまとめて作る。Laravel に最初からある password\_reset\_tokens・sessions・jobs・cache などは省く。
 
 | グループ | テーブル | 1行の単位 | 役割 |
 | --- | --- | --- | --- |
@@ -19,7 +19,6 @@ v1.0 で作るテーブルは 22。重説（D）の画面は v1.25 だが、テ�
 | 案件 | messages | 連絡1回 | お客さん・管理会社・大家さんとの連絡 |
 | 案件 | applications | 申込み1回 | 申込みの状態とフォームの入力内容 |
 | A 会社のルール | company\_settings | 会社1社 | 計算ルール、URL の期限、重説のひな形 |
-| A 会社のルール | todo\_deadline\_rules | 自動のやること1種類 | 自動のやることの期限の日数 |
 | A 会社のルール | guarantee\_companies | 保証会社1社 | 保証料の計算方法 |
 | A 会社のルール | fixed\_fees | 費用1項目 | 火災保険・鍵交換などの決まった費用 |
 | B 物件 | management\_companies | 管理会社1社 | 申込みの送り先と受け付け方 |
@@ -49,7 +48,7 @@ companies はこのアプリを使う仲介会社。物件を管理していて�
 ```
 companies ─┬─ users ─────────────── case_assignees ── customer_cases
            ├─ company_settings (1対1)                    │
-           ├─ todo_deadline_rules                         ├─ customer_wishes
+           │                                              ├─ customer_wishes
            ├─ guarantee_companies                         ├─ case_status_histories
            ├─ fixed_fees                                  ├─ todos
            ├─ management_companies ── properties ─┐       ├─ messages
@@ -194,12 +193,29 @@ Laravel の users に足す。
 | due\_date | date | 可 | 期限（なければ null） | 2026-12-14 |
 | completed\_at | timestamp | 可 | 完了した日時（未完了は null） |  |
 | source | string（Enum TodoSource） |  | manual＝手で追加／auto＝ステータス変更などで自動／form＝申込みフォームの送信で自動／ai＝AI の候補（v1.5） | auto |
-| auto\_key | string | 可 | 自動のときの種類（todo\_deadline\_rules.key と同じ） | screening |
+| auto\_key | string（Enum TodoKey） | 可 | 自動のときの種類（下の表） | screening |
 | message\_id | FK messages（null にする） | 可 | AI が連絡から作ったときの元の連絡（v1.5） |  |
 | created\_by | FK users（null にする） | 可 | 作った人（自動は null） |  |
 | created\_at / updated\_at | timestamp |  |  |  |
 
 インデックス：(customer\_case\_id, completed\_at, due\_date)。
+
+### 自動のやることの期限
+
+ステータスが変わったときなどに、自動でやることを作る。期限の日数は全社共通で、config/status\_todos.php に固定で書く（会社ごとには変えない）。作ったときに計算した日付を due\_date に入れ、予定がずれたら営業がやること1件ずつの期限を直す。日数をあとで変えても、もう作ったやることの期限は変わらない。
+
+| auto\_key | 入るやること | 期限の数え方 | 日数 |
+| --- | --- | --- | --- |
+| hearing | 希望条件を聞く | 今日 ＋ days 日 | 1 |
+| proposal | 物件を提案して初期費用の概算を送る | 今日 ＋ days 日 | 2 |
+| viewing\_schedule | 内見の日程を決める | 今日 ＋ days 日 | 1 |
+| viewing\_followup | 内見の感想を聞く | 内見日 ＋ days 日 | 1 |
+| apply\_form | 申込みフォームの URL を送る（メール・FAX）／管理会社の申込み URL を送る（Web） | 今日 ＋ days 日 | 0 |
+| form\_submitted | 申込み内容を確認して管理会社に送る | 今日 ＋ days 日 | 0 |
+| screening | 審査結果を確認する | 今日 ＋ days 日 | 3 |
+| contract | 初期費用を確定して送る／重要事項説明の日程を決める（2件） | 今日 ＋ days 日 | 1 |
+| rejected | 別の物件を提案する | 今日 ＋ days 日 | 1 |
+| moved\_in | 入居後の様子を聞く | 今日 ＋ days か月 | 1 |
 
 ### messages
 
@@ -288,33 +304,6 @@ answers の形（キーは固定。値はすべて文字列、空は null）：
 | form\_link\_expire\_days | smallint |  | 申込み URL の期限（1〜30日） | 7 |
 | disclosure\_template\_id | FK disclosure\_templates | 可 | 使う重説のひな形（v1.25） | 1 |
 | created\_at / updated\_at | timestamp |  |  |  |
-
-### todo\_deadline\_rules
-
-会社ごとに、自動のやることの種類ごと1行。会社を登録したときに下の初期値で10行作る。やることの文言はコード（config/status\_todos.php）に持ち、ここは日数だけ。
-
-| カラム | 型 | null | 説明 | 例 |
-| --- | --- | --- | --- | --- |
-| id | bigint |  |  | 1 |
-| company\_id | FK companies |  | どの会社か | 1 |
-| key | string（Enum TodoKey） |  | 自動のやることの種類（下の表） | screening |
-| days | smallint |  | 期限の日数（0〜60）。moved\_in だけは月数 | 3 |
-| created\_at / updated\_at | timestamp |  |  |  |
-
-(company\_id, key) をユニークにする。
-
-| key | 入るやること | 期限の数え方 | 初期値 |
-| --- | --- | --- | --- |
-| hearing | 希望条件を聞く | 今日 ＋ days 日 | 1 |
-| proposal | 物件を提案して初期費用の概算を送る | 今日 ＋ days 日 | 2 |
-| viewing\_schedule | 内見の日程を決める | 今日 ＋ days 日 | 1 |
-| viewing\_followup | 内見の感想を聞く | 内見日 ＋ days 日 | 1 |
-| apply\_form | 申込みフォームの URL を送る（メール・FAX）／管理会社の申込み URL を送る（Web） | 今日 ＋ days 日 | 0 |
-| form\_submitted | 申込み内容を確認して管理会社に送る | 今日 ＋ days 日 | 0 |
-| screening | 審査結果を確認する | 今日 ＋ days 日 | 3 |
-| contract | 初期費用を確定して送る／重要事項説明の日程を決める（2件） | 今日 ＋ days 日 | 1 |
-| rejected | 別の物件を提案する | 今日 ＋ days 日 | 1 |
-| moved\_in | 入居後の様子を聞く | 今日 ＋ days か月 | 1 |
 
 ### guarantee\_companies
 
@@ -498,7 +487,7 @@ action の値：case.viewed・case.created・case.updated・case.status\_changed
 | CaseStatus | hearing（条件ヒアリング）・proposal（物件提案）・viewing（内見）・applying（申込み）・screening（審査）・contract（契約）・moved\_in（入居済み） |
 | WishSource | manual（担当者が入力）・form（お客さんのフォーム） |
 | TodoSource | manual（手で追加）・auto（自動）・form（申込みフォーム）・ai（AI の候補） |
-| TodoKey | hearing（希望条件を聞く）・proposal（物件を提案して初期費用の概算を送る）・viewing\_schedule（内見の日程を決める）・viewing\_followup（内見の感想を聞く）・apply\_form（申込みフォームの URL を送る）・form\_submitted（申込み内容を確認して管理会社に送る）・screening（審査結果を確認する）・contract（初期費用の確定と重要事項説明の日程）・rejected（別の物件を提案する）・moved\_in（入居後の様子を聞く）。todo\_deadline\_rules.key に使う。やることの文言の全文は config/status\_todos.php に持つ |
+| TodoKey | hearing（希望条件を聞く）・proposal（物件を提案して初期費用の概算を送る）・viewing\_schedule（内見の日程を決める）・viewing\_followup（内見の感想を聞く）・apply\_form（申込みフォームの URL を送る）・form\_submitted（申込み内容を確認して管理会社に送る）・screening（審査結果を確認する）・contract（初期費用の確定と重要事項説明の日程）・rejected（別の物件を提案する）・moved\_in（入居後の様子を聞く）。todos.auto\_key に使う。やることの文言の全文と期限の日数は config/status\_todos.php に持つ |
 | MessageChannel | line（LINE）・phone（電話）・email（メール）・form（申込みフォーム）・memo（メモ）・app（アプリ） |
 | MessageDirection | in（受信）・out（送信）・note（メモ） |
 | Counterpart | customer（お客さん）・management\_company（管理会社）・landlord（大家さん） |
