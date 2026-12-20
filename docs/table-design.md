@@ -83,7 +83,7 @@ Laravel の users に足す。
 
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
-| id・name・email（ユニーク）・email\_verified\_at・password・remember\_token |  |  | Laravel にあるもの。name は表示名 | 芦原 |
+| id・name・email（ユニーク）・email\_verified\_at・password・remember\_token |  |  | Laravel にあるもの。name は表示名 | 渡辺 |
 | company\_id | FK companies | 可 | どの会社の社員か。開発者は null | 1 |
 | role | string（Enum UserRole） | 可 | admin＝管理者／sales＝営業。開発者は null | sales |
 | status | string（Enum UserStatus） |  | pending＝承認待ち／active＝利用中／rejected＝却下／reported＝報告された／suspended＝停止 | active |
@@ -107,7 +107,7 @@ Laravel の users に足す。
 | id | bigint |  |  | 1 |
 | email | string・ユニーク |  | 止めたメールアドレス（小文字にして保存） | <someone@example.com> |
 | reported\_company\_id | FK companies | 可 | 報告した会社 | 1 |
-| reported\_by | FK users | 可 | 報告した管理者 | 芦原 |
+| reported\_by | FK users | 可 | 報告した管理者 | 渡辺 |
 | created\_at / updated\_at | timestamp |  | 報告された日時 |  |
 
 会員登録（会社の登録・会社コードで参加）のとき、メールアドレスを小文字にして照らし合わせ、あれば「このメールアドレスは登録できません」で止める。開発者が「解除」すると行を消す。
@@ -151,7 +151,7 @@ Laravel の users に足す。
 | move\_in\_timing | string | 可 | 入居したい時期 | 2〜3か月以内 |
 | must\_haves | text | 可 | ゆずれない条件 | 2階以上、バストイレ別 |
 | source | string（Enum WishSource） |  | manual＝担当者が入力／form＝お客さんのフォーム（v2） | manual |
-| created\_by | FK users（null にする） | 可 | 入力した人 | 芦原 |
+| created\_by | FK users（null にする） | 可 | 入力した人 | 渡辺 |
 | created\_at | timestamp |  | この条件になった日時 |  |
 
 全部の項目が空なら行を作らない。
@@ -162,7 +162,7 @@ Laravel の users に足す。
 | --- | --- | --- | --- | --- |
 | id | bigint |  |  | 1 |
 | customer\_case\_id | FK customer\_cases（cascade） |  | どのお客さんか | 田中さん |
-| user\_id | FK users |  | 担当者（同じ会社の active な社員だけ） | 芦原 |
+| user\_id | FK users |  | 担当者（同じ会社の active な社員だけ） | 渡辺 |
 | is\_primary | boolean |  | 主担当か（案件ごとに1人だけ true） | true |
 | created\_at / updated\_at | timestamp |  |  |  |
 
@@ -178,7 +178,7 @@ Laravel の users に足す。
 | customer\_case\_id | FK customer\_cases（cascade） |  | どのお客さんか | 田中さん |
 | from\_status | string | 可 | 変える前（登録のときは null） | screening |
 | to\_status | string |  | 変えた後 | proposal |
-| changed\_by | FK users（null にする） | 可 | 変えた人（フォーム送信など自動のときは null） | 芦原 |
+| changed\_by | FK users（null にする） | 可 | 変えた人（フォーム送信など自動のときは null） | 渡辺 |
 | note | string | 可 | 理由 | 審査NG |
 | created\_at | timestamp |  | 変えた日時 |  |
 
@@ -232,7 +232,7 @@ Laravel の users に足す。
 | body | text |  | 内容 | 審査どうなりましたか？ |
 | is\_auto | boolean |  | アプリが自動で記録したか（自動は直せない） | false |
 | occurred\_at | datetime |  | 連絡があった日時（記録した日時と別。初期値は今） | 2026-12-15 18:20 |
-| created\_by | FK users（null にする） | 可 | 記録した人（自動は null） | 芦原 |
+| created\_by | FK users（null にする） | 可 | 記録した人（自動は null） | 渡辺 |
 | external\_id | string・ユニーク | 可 | v2 用。公式 LINE などのメッセージ ID |  |
 | created\_at / updated\_at | timestamp |  |  |  |
 
@@ -267,7 +267,7 @@ Laravel の users に足す。
 | sent\_at | timestamp | 可 | 管理会社に送った（Web 申込み済み）日時 |  |
 | result\_at | timestamp | 可 | 審査結果を記録した日時 |  |
 | memo | text | 可 | メモ | 収入証明を追加で提出 |
-| created\_by | FK users（null にする） | 可 | 作った担当者 | 芦原 |
+| created\_by | FK users（null にする） | 可 | 作った担当者 | 渡辺 |
 | created\_at / updated\_at | timestamp |  |  |  |
 
 answers の形（キーは固定。値はすべて文字列、空は null）：
@@ -394,7 +394,7 @@ answers の形（キーは固定。値はすべて文字列、空は null）：
 | type | string（Enum EstimateType） |  | estimate＝概算／final＝確定 | estimate |
 | guarantee\_company\_id | FK guarantee\_companies（null にする） | 可 | 選んだ保証会社 | 〇〇保証 |
 | total | unsigned integer |  | 合計（円）＝明細の合計 | 457332 |
-| created\_by | FK users（null にする） | 可 | 計算した人 | 芦原 |
+| created\_by | FK users（null にする） | 可 | 計算した人 | 渡辺 |
 | sent\_at | timestamp | 可 | お客さんに送った日時 |  |
 | created\_at / updated\_at | timestamp |  |  |  |
 
@@ -466,7 +466,7 @@ code の値と順番：prorated\_rent（日割り家賃）・prorated\_common\_f
 | --- | --- | --- | --- | --- |
 | id | bigint |  |  | 1 |
 | company\_id | FK companies | 可 | どの会社の操作か（開発者の操作は null） | 1 |
-| user\_id | FK users（null にする） | 可 | だれが（フォーム送信は null） | 芦原 |
+| user\_id | FK users（null にする） | 可 | だれが（フォーム送信は null） | 渡辺 |
 | action | string |  | 何をしたか（下の表） | case.viewed |
 | subject\_type | string |  | 対象の種類 | customer\_case |
 | subject\_id | unsigned bigint |  | 対象の ID | 12 |
@@ -507,7 +507,7 @@ action の値：case.viewed・case.created・case.updated・case.status\_changed
 
 | 会社 | 中身 |
 | --- | --- |
-| A不動産（active） | 管理者 芦原（admin）、営業 佐藤（sales、宅建士番号あり）、営業 鈴木（sales）、承認待ち 山本（pending）。会社コード K7P2-QX9M |
+| A不動産（active） | 管理者 渡辺（admin）、営業 佐藤（sales、宅建士番号あり）、営業 鈴木（sales）、承認待ち 山本（pending）。会社コード K7P2-QX9M |
 | B不動産（active） | 管理者 高橋。他社のデータが見えないことを確かめる用 |
 | C不動産（pending） | 管理者 伊藤。承認待ちの画面を確かめる用 |
 
@@ -517,7 +517,7 @@ A不動産のデータ：保証会社2つ（〇〇保証：家賃＋共益費の
 
 | 人 | メール | 使えるか |
 | --- | --- | --- |
-| 芦原（A・管理者） | ashihara@a.test | 使える |
+| 渡辺（A・管理者） | watanabe@a.test | 使える |
 | 佐藤（A・営業） | sato@a.test | 使える |
 | 鈴木（A・営業） | suzuki@a.test | 使える |
 | 山本（A・承認待ち） | yamamoto@a.test | 使えない |

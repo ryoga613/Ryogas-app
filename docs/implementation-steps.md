@@ -277,11 +277,11 @@ class RegisterCompanyTest extends TestCase
         Notification::fake();
         $dev = User::factory()->developer()->create();
         $this->post('/register/company', [
-            'company_name' => 'A不動産株式会社', 'license_number' => '大阪府知事(1)第12345号', 'name' => '芦原', 'email' => 'Ashihara@A.test',
+            'company_name' => 'A不動産株式会社', 'license_number' => '大阪府知事(1)第12345号', 'name' => '渡辺', 'email' => 'Watanabe@A.test',
             'password' => 'password1234', 'password_confirmation' => 'password1234',
         ])->assertRedirect('/email/verify');
 
-        $user = User::firstWhere('email', 'ashihara@a.test');
+        $user = User::firstWhere('email', 'watanabe@a.test');
         $this->assertSame(UserRole::Admin, $user->role);
         $this->assertSame(UserStatus::Active, $user->status);
         $this->assertSame(CompanyStatus::Pending, $user->company->status);

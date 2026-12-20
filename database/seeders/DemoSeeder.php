@@ -85,7 +85,7 @@ class DemoSeeder extends Seeder
             'join_code' => 'K7P2-QX9M',
         ]);
 
-        User::factory()->admin()->create(['company_id' => $a->id, 'name' => '芦原', 'email' => 'ashihara@a.test']);
+        User::factory()->admin()->create(['company_id' => $a->id, 'name' => '渡辺', 'email' => 'watanabe@a.test']);
         User::factory()->active()->create([
             'company_id' => $a->id, 'name' => '佐藤', 'email' => 'sato@a.test', 'takken_number' => '大阪 第012345号',
         ]);
