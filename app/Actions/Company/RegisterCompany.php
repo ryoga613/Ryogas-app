@@ -10,8 +10,10 @@ use App\Models\User;
 use App\Notifications\CompanyRegistered;
 use App\Support\JoinCode;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -26,7 +28,50 @@ final class RegisterCompany
     public function handle(array $input): User
     {
         // 会社・管理者・設定は、どれか1つでも失敗したら全部なかったことにする
-        [$company, $admin] = DB::transaction(function () use ($input): array {
+        try {
+            [$company, $admin] = $this->create($input);
+        } catch (UniqueConstraintViolationException $e) {
+            // 同時に2回送られると、どちらも入力チェック（同じメールの人がいないか）を通り、
+            // 2回目の保存が DB のユニーク制約で止まる。メールアドレスが原因なら、入力のエラーとして返す
+            if (User::query()->where('email', $input['email'])->exists()) {
+                throw ValidationException::withMessages([
+                    'email' => __('validation.unique', ['attribute' => 'メールアドレス']),
+                ]);
+            }
+
+            throw $e;
+        }
+
+        // 知らせは、登録が確定してから出す（途中で失敗したのに、メールだけ届くことがないように）。
+        // メールの送信に失敗しても、登録は確定しているので、ログインと確認画面への移動までは必ず済ませる。
+        // 失敗はログに残す（report）。確認メールは画面から送り直せ、承認待ちの会社は開発者用画面に出る
+        try {
+            event(new Registered($admin)); // 確認メールを送る
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        try {
+            Notification::send(
+                User::query()->where('is_developer', true)->get(),
+                new CompanyRegistered($company, $admin),
+            );
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        return $admin;
+    }
+
+    /**
+     * 会社・管理者・設定を、1つのトランザクションで作る
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{Company, User}
+     */
+    private function create(array $input): array
+    {
+        return DB::transaction(function () use ($input): array {
             $company = Company::query()->create([
                 'name' => $input['company_name'],
                 'license_number' => $input['license_number'],
@@ -49,25 +94,5 @@ final class RegisterCompany
 
             return [$company, $admin];
         });
-
-        // 知らせは、登録が確定してから出す（途中で失敗したのに、メールだけ届くことがないように）。
-        // メールの送信に失敗しても、登録は確定しているので、ログインと確認画面への移動までは必ず済ませる。
-        // 失敗はログに残す（report）。確認メールは画面から送り直せ、承認待ちの会社は開発者用画面に出る
-        try {
-            event(new Registered($admin)); // 確認メールを送る
-        } catch (Throwable $e) {
-            report($e);
-        }
-
-        try {
-            Notification::send(
-                User::query()->where('is_developer', true)->get(),
-                new CompanyRegistered($company, $admin),
-            );
-        } catch (Throwable $e) {
-            report($e);
-        }
-
-        return $admin;
     }
 }

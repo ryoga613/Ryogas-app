@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class ProfileController extends Controller
 {
@@ -31,11 +32,22 @@ class ProfileController extends Controller
     {
         $request->user()->fill($request->validated());
 
-        if ($request->user()->isDirty('email')) {
+        $emailChanged = $request->user()->isDirty('email');
+        if ($emailChanged) {
             $request->user()->email_verified_at = null;
         }
 
         $request->user()->save();
+
+        // メールアドレスを変えたら、新しいアドレスに確認メールを送る（確かめるまで、会社の画面には入れないため）。
+        // 送るのに失敗しても保存は済ませ、ログに残す。確認画面から送り直せる
+        if ($emailChanged) {
+            try {
+                $request->user()->sendEmailVerificationNotification();
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
 
         return to_route('profile.edit');
     }

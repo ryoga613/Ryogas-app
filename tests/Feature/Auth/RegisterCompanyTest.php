@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Actions\Company\RegisterCompany;
 use App\Enums\CompanyStatus;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
@@ -13,8 +14,10 @@ use App\Notifications\CompanyRegistered;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -138,6 +141,46 @@ class RegisterCompanyTest extends TestCase
         $this->assertStringNotContainsString('phish.example/login"', $html);
         $this->assertStringContainsString('[開発者用画面で承認する](https://phish.example/login)', $html);
         $this->assertStringNotContainsString('<strong>渡辺</strong>', $html);
+    }
+
+    // 「&」や「'」は化けずに、HTML 版にも文字だけの版にもそのまま出る
+    public function test_symbols_in_inputs_are_shown_as_is_in_developer_mail(): void
+    {
+        $company = Company::factory()->pending()->create(['name' => "A&B不動産's [本店]"]);
+        $admin = User::factory()->create(['name' => '渡辺 <太郎>']);
+        $mail = (new CompanyRegistered($company, $admin))->toMail(User::factory()->developer()->create());
+
+        $html = html_entity_decode(strip_tags((string) $mail->render()), ENT_QUOTES);
+        $text = (string) app(Markdown::class)->renderText($mail->markdown, $mail->data());
+
+        foreach ([$html, $text] as $body) {
+            $this->assertStringContainsString("会社名：A&B不動産's [本店]", $body);
+            $this->assertStringContainsString('管理者：渡辺 <太郎>', $body);
+            $this->assertStringNotContainsString('&amp;', $body);
+            $this->assertStringNotContainsString('\\', $body);
+        }
+    }
+
+    // 同時に2回送られて、2回目が入力チェックをすり抜けても、500 ではなくメールアドレスの入力エラーになる
+    public function test_duplicate_email_that_slips_past_validation_becomes_a_validation_error(): void
+    {
+        Notification::fake();
+        User::factory()->create(['email' => 'watanabe@a.test']);
+        $companiesBefore = Company::query()->count();
+
+        try {
+            // 入力チェックを通ったあとの値を、Action に直接渡す（同時の2回目と同じ状態）
+            app(RegisterCompany::class)->handle([
+                'company_name' => 'A不動産株式会社', 'license_number' => '大阪府知事(1)第12345号',
+                'name' => '渡辺', 'email' => 'watanabe@a.test', 'password' => 'password1234',
+            ]);
+            $this->fail('ValidationException が出るはず');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('email', $e->errors());
+        }
+
+        // トランザクションが取り消され、会社だけが残ることはない
+        $this->assertSame($companiesBefore, Company::query()->count());
     }
 
     // ログイン中の人は登録できない

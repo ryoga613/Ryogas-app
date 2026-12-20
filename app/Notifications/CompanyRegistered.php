@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\MailText;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\HtmlString;
 
 /**
  * 新しい会社が登録されたことを、開発者に知らせるメール（画面モックの16章）。
@@ -30,10 +31,10 @@ class CompanyRegistered extends Notification
         return (new MailMessage)
             ->subject("新しい会社の登録：{$this->company->name}")
             ->line('新しい会社が登録されました。内容を確かめて、承認してください。')
-            // 入力された文字は、Markdown として読まれないように MailText::escape を通す
-            ->line('会社名：'.MailText::escape($this->company->name))
-            ->line('宅建業の免許番号：'.MailText::escape($this->company->license_number))
-            ->line('管理者：'.MailText::escape($this->admin->name).'（'.MailText::escape($this->admin->email).'）')
+            // 入力された文字は MailText::escape を通し、行を HtmlString で包む（くわしくは MailText のコメント）
+            ->line(new HtmlString('会社名：'.MailText::escape($this->company->name)))
+            ->line(new HtmlString('宅建業の免許番号：'.MailText::escape($this->company->license_number)))
+            ->line(new HtmlString('管理者：'.MailText::escape($this->admin->name).'（'.MailText::escape($this->admin->email).'）'))
             // 開発者用画面は Task 9 で作る
             ->action('開発者用画面を開く', url('/developer/companies'))
             ->line('このメールは送信専用です');
