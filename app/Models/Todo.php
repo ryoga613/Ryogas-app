@@ -6,6 +6,8 @@ use App\Enums\TodoKey;
 use App\Enums\TodoSource;
 use App\Models\Concerns\BelongsToCompany;
 use Carbon\CarbonImmutable;
+use Database\Factories\TodoFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -29,6 +31,9 @@ use Illuminate\Support\Carbon;
 class Todo extends Model
 {
     use BelongsToCompany;
+
+    /** @use HasFactory<TodoFactory> */
+    use HasFactory;
 
     /** @var list<string> */
     protected $fillable = [

@@ -513,3 +513,15 @@ action の値：case.viewed・case.created・case.updated・case.status\_changed
 | 開発者 | <dev@example.com>（is\_developer） |
 
 A不動産のデータ：保証会社2つ（〇〇保証：家賃＋共益費の50%・最低20,000円・最初に選ぶ／△△保証：定額 30,000円）、固定費用3つ（火災保険 20,000円・鍵交換 16,500円・消毒 11,000円 ※消毒は最初はチェックしない）、管理会社3つ（メール・FAX・Web 各1）、物件6つ（〇〇マンション 302：家賃 80,000・共益費 5,000・敷金 80,000・礼金 80,000 を含む）、案件はステータスごとに2件ずつ計14件（田中さんは審査、期限切れのやることと「連絡あり」つき）。パスワードはすべて `password`。
+
+ログインに使うメール（database/seeders/DemoSeeder.php）：
+
+| 人 | メール | 使えるか |
+| --- | --- | --- |
+| 芦原（A・管理者） | ashihara@a.test | 使える |
+| 佐藤（A・営業） | sato@a.test | 使える |
+| 鈴木（A・営業） | suzuki@a.test | 使える |
+| 山本（A・承認待ち） | yamamoto@a.test | 使えない |
+| 高橋（B・管理者） | takahashi@b.test | 使える |
+| 伊藤（C・管理者） | ito@c.test | 使えない（会社が承認待ち） |
+| 開発者 | dev@example.com | 使える |

@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\GuaranteeBase;
 use App\Models\Concerns\BelongsToCompany;
+use Database\Factories\GuaranteeCompanyFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -27,6 +29,9 @@ use Illuminate\Support\Carbon;
 class GuaranteeCompany extends Model
 {
     use BelongsToCompany;
+
+    /** @use HasFactory<GuaranteeCompanyFactory> */
+    use HasFactory;
 
     /** @var list<string> */
     protected $fillable = [
