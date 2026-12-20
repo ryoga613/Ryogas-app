@@ -246,7 +246,7 @@ return [
 
 シーダーの中身は `02-table-design.md` の10章のとおり。DisclosureTemplateSeeder は本番でも流す（「標準の賃貸重説」1行）。
 
-- [x] **Step 1:** テスト：`$this->seed()` のあと、Company が3（active 2・pending 1）、A不動産の案件が14、田中さんが screening で has\_new\_contact true、どの会社にも company\_settings が1行、`dev@example.com` が is\_developer
+- [x] **Step 1:** テスト：`$this->seed()` のあと、Company が3（active 2・pending 1）、A不動産の案件が14、田中さんが screening で has\_new\_contact true、どの会社にも company\_settings が1行、開発者はいない。環境が local・testing 以外ならデモデータは入らない
 - [x] **Step 2:** FAIL → 作る → PASS → `sail artisan migrate:fresh --seed` がエラーなし → コミット「テストデータ」
 
 ## ② 会社と社員

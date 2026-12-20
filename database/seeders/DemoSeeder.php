@@ -18,8 +18,9 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 
 /**
- * 手元で触るためのデモデータ（テーブル設計の10章）。本番では流さない。
+ * 手元で触るためのデモデータ（テーブル設計の10章）。手元（local）とテスト（testing）でだけ入れる。
  * パスワードはすべて password。
+ * 全部の会社が見える開発者は、外に出たときの被害が大きいので入れない。要るときは user:make-developer（Task 9）で作る。
  *
  * シーダーはログインしていない状態で動くので、BelongsToCompany が「ログイン中の人の会社」を入れられない。
  * 会社のデータは会社のリレーションから作るか、案件を親にして作る
@@ -51,12 +52,21 @@ class DemoSeeder extends Seeder
         'moved_in' => 'moved_in',
     ];
 
+    // デモデータを入れてよい環境。「本番以外」ではなく、入れてよい所だけを書く（新しい環境が増えても入らない側に倒れる）
+    private const ALLOWED_ENVIRONMENTS = ['local', 'testing'];
+
     public function run(): void
     {
+        // DatabaseSeeder からでも --class=DemoSeeder で直接呼ばれても止まるように、ここで確かめる
+        if (! app()->environment(self::ALLOWED_ENVIRONMENTS)) {
+            $this->command->warn('この環境（'.app()->environment().'）ではデモデータを入れません。');
+
+            return;
+        }
+
         $a = $this->createCompanyA();
         $this->createCompanyB();
         $this->createCompanyC();
-        User::factory()->developer()->create(['name' => '開発者', 'email' => 'dev@example.com']);
 
         $managementCompanies = $this->seedMasterData($a);
         $this->seedProperties($a, $managementCompanies);
