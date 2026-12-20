@@ -217,7 +217,7 @@ class ModelTest extends TestCase
 
 ### Task 5: Factory とシーダー
 
-**Files:** `database/factories/*`、`database/seeders/{DisclosureTemplateSeeder,DemoSeeder,DatabaseSeeder}.php`、`config/status_todos.php`、`app/Actions/Company/CreateCompanyDefaults.php`、Test: `tests/Feature/SeederTest.php`
+**Files:** `database/factories/*`、`database/seeders/{DisclosureTemplateSeeder,DemoSeeder,DatabaseSeeder}.php`、`config/status_todos.php`、`app/Actions/Company/CreateCompanyDefaults.php`、Test: `tests/Feature/{SeederTest,CreateCompanyDefaultsTest,StatusTodosConfigTest,FactoryTest}.php`
 
 **Interfaces:**
 
@@ -246,8 +246,8 @@ return [
 
 シーダーの中身は `02-table-design.md` の10章のとおり。DisclosureTemplateSeeder は本番でも流す（「標準の賃貸重説」1行）。
 
-- [ ] **Step 1:** テスト：`$this->seed()` のあと、Company が3（active 2・pending 1）、A不動産の案件が14、田中さんが screening で has\_new\_contact true、どの会社にも company\_settings が1行、`dev@example.com` が is\_developer
-- [ ] **Step 2:** FAIL → 作る → PASS → `sail artisan migrate:fresh --seed` がエラーなし → コミット「テストデータ」
+- [x] **Step 1:** テスト：`$this->seed()` のあと、Company が3（active 2・pending 1）、A不動産の案件が14、田中さんが screening で has\_new\_contact true、どの会社にも company\_settings が1行、開発者はいない。環境が local・testing 以外ならデモデータは入らない
+- [x] **Step 2:** FAIL → 作る → PASS → `sail artisan migrate:fresh --seed` がエラーなし → コミット「テストデータ」
 
 ## ② 会社と社員
 
@@ -732,7 +732,7 @@ class InitialCostCalculatorTest extends TestCase
 
 - [ ] **Step 1:** テスト：403・404・500 で日本語の画面、`/up` が 200、`schedule:list` に `cases:purge`（3:00）と `backup:run`（2:00）がある
 - [ ] **Step 2:** `sail composer require spatie/laravel-backup`。DB を毎日 2:00、14日分残す
-- [ ] **Step 3:** `docs/deploy.md` に書く：本番の `.env`（`APP_ENV=production`、`APP_DEBUG=false`、`APP_URL` は https、DB、`MAIL_*`、`QUEUE_CONNECTION=database`、`SESSION_SECURE_COOKIE=true`）、キューのワーカーとスケジューラーを動かすこと、最初に流すコマンド（`migrate --force`、`db:seed --class=DisclosureTemplateSeeder --force`、`user:make-developer`）
+- [ ] **Step 3:** `docs/deploy.md` に書く：本番の `.env`（`APP_ENV=production`、`APP_DEBUG=false`、`APP_URL` は https、DB、`MAIL_*`、`QUEUE_CONNECTION=database`、`SESSION_SECURE_COOKIE=true`）、キューのワーカーとスケジューラーを動かすこと、最初に流すコマンド（`migrate --force`、`db:seed --class=DisclosureTemplateSeeder --force`、`user:make-developer`）。あわせて次も書く：クラスを指定しない `db:seed` は本番で流さない。`.env` を `.env.example` から写したままだと `APP_ENV=local` になり、デモデータ（パスワード `password` の管理者と、会社コード K7P2-QX9M）が入ってしまうため。流す前に `php artisan about` で Environment が production かを確かめる
 - [ ] **Step 4:** `sail test` 全部 PASS、`sail npm run build` が通る → コミット「本番の準備」
 
 ### Task 34: 本番に出す
@@ -740,7 +740,7 @@ class InitialCostCalculatorTest extends TestCase
 **この Task は人の判断が要る。始める前に、ユーザーに本番サーバー（日本国内）とメール送信サービスを聞く。答えが出るまで進まない。**
 
 - [ ] **Step 1:** 決まったサーバーに `docs/deploy.md` の手順で出す（HTTPS、キューのワーカー、スケジューラー、バックアップの保存先）
-- [ ] **Step 2:** 最初のコマンドを流す。デモデータは入れない
+- [ ] **Step 2:** 最初のコマンドを流す。デモデータは入れない。流す前に `php artisan about` で Environment が production、Debug Mode が OFF になっているかを確かめる
 - [ ] **Step 3:** 下の「通しの確認」を本番で1回やる
 - [ ] **Step 4:** 導入先の社長が会社を登録 → 開発者用画面で承認 → 社員が会社コードで参加 → 社長が承認
 

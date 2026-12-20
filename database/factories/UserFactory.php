@@ -56,6 +56,35 @@ class UserFactory extends Factory
         ]);
     }
 
+    // 会社に参加を申し込んで、管理者の承認を待っている人
+    public function pending(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Sales,
+            'status' => UserStatus::Pending,
+        ]);
+    }
+
+    // 管理者に止められた人
+    public function suspended(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Sales,
+            'status' => UserStatus::Suspended,
+        ]);
+    }
+
+    // 開発者。会社に属さず、役割（role）も持たない
+    public function developer(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'company_id' => null,
+            'role' => null,
+            'status' => UserStatus::Active,
+            'is_developer' => true,
+        ]);
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */

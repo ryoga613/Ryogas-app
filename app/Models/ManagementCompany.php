@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\ApplyMethod;
 use App\Models\Concerns\BelongsToCompany;
+use Database\Factories\ManagementCompanyFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -27,6 +29,9 @@ use Illuminate\Support\Carbon;
 class ManagementCompany extends Model
 {
     use BelongsToCompany;
+
+    /** @use HasFactory<ManagementCompanyFactory> */
+    use HasFactory;
 
     /** @var list<string> */
     protected $fillable = ['name', 'apply_method', 'apply_url', 'email', 'fax', 'phone', 'memo', 'is_active'];
