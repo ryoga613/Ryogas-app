@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Settings;
 
+use App\Enums\CompanyStatus;
 use App\Models\BlockedEmail;
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,7 +17,7 @@ class ProfileUpdateTest extends TestCase
 
     public function test_profile_page_is_displayed(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->active()->create();
 
         $response = $this
             ->actingAs($user)
@@ -24,9 +26,29 @@ class ProfileUpdateTest extends TestCase
         $response->assertOk();
     }
 
+    // 使えない人（承認待ち・停止中・会社が止まっている）は、プロフィールを開けず、変えられない
+    public function test_users_who_cannot_use_the_app_cannot_open_or_update_profile(): void
+    {
+        $suspendedCompany = Company::factory()->create(['status' => CompanyStatus::Suspended]);
+        $users = [
+            '承認待ち' => User::factory()->pending()->create(['email' => 'pending@a.test']),
+            '停止中' => User::factory()->suspended()->create(['email' => 'suspended@a.test']),
+            '会社が停止' => User::factory()->active()->create(['email' => 'stopped@a.test', 'company_id' => $suspendedCompany->id]),
+        ];
+
+        foreach ($users as $label => $user) {
+            $this->actingAs($user)->get('/settings/profile')->assertForbidden();
+            $this->actingAs($user)
+                ->patch('/settings/profile', ['name' => '変えた名前', 'email' => 'changed@a.test'])
+                ->assertForbidden();
+
+            $this->assertNotSame('changed@a.test', $user->refresh()->email, $label);
+        }
+    }
+
     public function test_profile_information_can_be_updated(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->active()->create();
 
         $response = $this
             ->actingAs($user)
@@ -50,7 +72,7 @@ class ProfileUpdateTest extends TestCase
     public function test_verification_mail_is_sent_only_when_email_changes(): void
     {
         Notification::fake();
-        $user = User::factory()->create(['email' => 'sato@a.test']);
+        $user = User::factory()->active()->create(['email' => 'sato@a.test']);
 
         $this->actingAs($user)->patch('/settings/profile', ['name' => '佐藤', 'email' => 'sato@a.test']);
         Notification::assertNothingSent();
@@ -63,7 +85,7 @@ class ProfileUpdateTest extends TestCase
     public function test_email_cannot_be_changed_to_a_blocked_address(): void
     {
         BlockedEmail::query()->create(['email' => 'blocked@example.com']);
-        $user = User::factory()->create(['email' => 'sato@a.test']);
+        $user = User::factory()->active()->create(['email' => 'sato@a.test']);
 
         $this->actingAs($user)
             ->patch('/settings/profile', ['name' => '佐藤', 'email' => 'BLOCKED@example.com'])
@@ -75,7 +97,7 @@ class ProfileUpdateTest extends TestCase
     // メールアドレスは、前後の空白を取って小文字で保存する（登録と同じ）
     public function test_email_is_saved_in_lowercase(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->active()->create();
 
         $this->actingAs($user)
             ->patch('/settings/profile', ['name' => '佐藤', 'email' => '  Sato@A.TEST '])
@@ -86,7 +108,7 @@ class ProfileUpdateTest extends TestCase
 
     public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->active()->create();
 
         $response = $this
             ->actingAs($user)
@@ -104,7 +126,7 @@ class ProfileUpdateTest extends TestCase
 
     public function test_user_can_delete_their_account(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->active()->create();
 
         $response = $this
             ->actingAs($user)
@@ -122,7 +144,7 @@ class ProfileUpdateTest extends TestCase
 
     public function test_correct_password_must_be_provided_to_delete_account(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->active()->create();
 
         $response = $this
             ->actingAs($user)

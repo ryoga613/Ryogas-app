@@ -306,6 +306,7 @@ class RegisterCompanyTest extends TestCase
 - Produces: `JoinCompany::handle(array $input): User`（role sales、status pending）、`NormalizesEmail`（メールアドレスを小文字にして空白を取る trait。登録・参加・プロフィールで使う）、`NotifyEach::send(iterable $users, Notification $n)`（1人ずつ送り、失敗は report して次へ）
 - ルート：`POST /register/join`（`throttle:6,1`）
 - 会社は入力チェックではなく、保存の直前に JoinCompany で探す（コードの作り直し・会社の停止とのすきまをなくすため）。
+- 件名には名前を入れない（「参加の申請がありました」）。宛先は、会社が active の、active な管理者だけ
 - 管理者への MemberJoinRequested は、参加の直後ではなく、**本人がメール認証を済ませたとき**に `app/Listeners/NotifyAdminsOfJoinRequest.php`（`Verified` イベント）が送る。他人のメールアドレスで申請されても、管理者に届かないようにするため（detailed-design 4章の手順4→5）。宛先は active な管理者だけで、NotifyEach で送る。同時の2回目でメールアドレスがユニーク制約に止まったら、`email` の入力エラーにする
 - あわせて Task 6 の残り：開発者への CompanyRegistered も NotifyEach で、active な開発者だけに送る
 
@@ -318,7 +319,8 @@ class RegisterCompanyTest extends TestCase
 
 **Interfaces:**
 
-- Produces: ミドルウェア `can-use-app`（会社の画面すべてに `['auth','verified','can-use-app']`）、`developer`（`/developer/*` に `['auth','developer']`）。`GET /pending`
+- Produces: ミドルウェア `can-use-app`（会社の画面すべてに `['auth','verified','can-use-app']`。設定の画面（プロフィール・パスワード・見た目）には `['auth','can-use-app']`。verified をつけないのは、メールアドレスを打ちまちがえた社員がプロフィールから直せるようにするため）、`developer`（`/developer/*` に `['auth','developer']`）。`GET /pending`
+- `EnsureUserCanUseApp`（`can-use-app`）は Task 7 で先に作り、設定の画面と dashboard につけた。今は使えない人に 403 を返すだけ。Task 8 では、下の表のとおり `/pending` へ移す・ログアウトさせる形に変え、ほかの会社の画面にもつける。承認待ちの人はメールアドレスを変えられない（打ちまちがえたら、正しいアドレスで参加し直してもらう）
 - ログイン後の行き先（Fortify の LoginResponse を差し替え）：開発者 → `/developer/companies`、それ以外 → `/`
 
 | ログインした人が `/` を開く | 結果 |
@@ -722,7 +724,7 @@ class InitialCostCalculatorTest extends TestCase
 
 **Interfaces:**
 
-- Produces: 案件の担当者のうち active な人全員に ApplicationFormSubmitted（件名「申込みが届きました：田中さん」、本文は呼び名と物件名、申込み内容を見る画面へのボタン）。`ShouldQueue`。ほかの通知（Task 6・7・9・10）も `ShouldQueue` にそろえる
+- Produces: 案件の担当者のうち active な人全員に ApplicationFormSubmitted（件名「申込みが届きました」。お客さんの呼び名は件名に入れない、本文は呼び名と物件名、申込み内容を見る画面へのボタン）。`ShouldQueue`。ほかの通知（Task 6・7・9・10）も `ShouldQueue` にそろえる
 
 * [ ] **Step 1:** テスト：担当2人に届き、停止中の担当には届かない。本文に answers の氏名・電話などが入っていない
 * [ ] **Step 2:** FAIL → 作る → PASS。`sail artisan queue:work` を動かして Mailpit で全部のメール（03 の 16章）を目で見る → コミット「申込みの通知」

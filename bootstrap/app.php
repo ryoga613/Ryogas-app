@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureUserCanUseApp;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -16,6 +17,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
+        ]);
+
+        // ルートで ->middleware('can-use-app') と書けるように、短い名前をつける
+        $middleware->alias([
+            'can-use-app' => EnsureUserCanUseApp::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

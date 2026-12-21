@@ -2,6 +2,7 @@
 
 namespace App\Listeners;
 
+use App\Enums\CompanyStatus;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\User;
@@ -27,12 +28,14 @@ final class NotifyAdminsOfJoinRequest
             return;
         }
 
-        // その会社の、使える（active な）管理者に1人ずつ送る
+        // その会社の、使える（active な）管理者に1人ずつ送る。
+        // 会社が止められていたら、管理者は承認できないので送らない（whereHas で会社の状態も見る）
         NotifyEach::send(
             User::query()
                 ->where('company_id', $member->company_id)
                 ->where('role', UserRole::Admin)
                 ->where('status', UserStatus::Active)
+                ->whereHas('company', fn ($query) => $query->where('status', CompanyStatus::Active))
                 ->get(),
             new MemberJoinRequested($member),
         );

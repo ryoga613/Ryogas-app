@@ -5,7 +5,9 @@ use App\Http\Controllers\Settings\ProfileController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::middleware('auth')->group(function () {
+// can-use-app：承認待ち・停止中の人や、会社が止まっている人は、設定の画面（プロフィールなど）を開けない。
+// verified はつけない（メールアドレスを打ちまちがえた社員が、ここから直せるように）
+Route::middleware(['auth', 'can-use-app'])->group(function () {
     Route::redirect('settings', 'settings/profile');
 
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');

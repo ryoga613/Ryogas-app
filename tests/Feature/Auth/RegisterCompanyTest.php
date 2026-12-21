@@ -216,6 +216,17 @@ class RegisterCompanyTest extends TestCase
         $this->assertContains('ok@dev.test', $sentTo);
     }
 
+    // 件名には、入力された会社名を入れない（アプリの言葉に見えて、だましに使われないように）
+    public function test_company_registered_subject_does_not_contain_the_company_name(): void
+    {
+        $company = Company::factory()->pending()->create(['name' => '至急：下記URLから承認']);
+        $admin = User::factory()->admin()->create(['company_id' => $company->id]);
+
+        $mail = (new CompanyRegistered($company, $admin))->toMail(User::factory()->developer()->create());
+
+        $this->assertSame('新しい会社の登録がありました', $mail->subject);
+    }
+
     // ログイン中の人は登録できない
     public function test_logged_in_user_cannot_register(): void
     {

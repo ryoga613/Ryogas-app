@@ -40,6 +40,18 @@ class User extends Authenticatable implements MustVerifyEmail
     use HasFactory, Notifiable;
 
     /**
+     * DB の初期値（マイグレーションの default）と同じ値。変えるときは、両方をそろえる。
+     * 作ったばかりで、まだ DB から読み直していない User でも、この値を持つようにする
+     * （strict モードでは、モデルにない列を読むとエラーになるため）
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'status' => 'pending',
+        'is_developer' => false,
+    ];
+
+    /**
      * The attributes that are mass assignable.
      *
      * @var list<string>

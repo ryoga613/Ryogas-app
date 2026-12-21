@@ -3,6 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use App\Actions\Company\JoinCompany;
+use App\Enums\CompanyStatus;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\BlockedEmail;
@@ -124,6 +125,31 @@ class JoinCompanyTest extends TestCase
         $this->assertSame(UserRole::Sales, $user->role);
         $this->assertSame(UserStatus::Pending, $user->status);
         $this->assertSame($company->id, $user->company_id);
+    }
+
+    // 参加のあとで会社が止められたら、メール認証しても、止められた会社の管理者には知らせない
+    public function test_admins_of_a_suspended_company_are_not_notified(): void
+    {
+        Notification::fake();
+        $company = Company::factory()->create(['join_code' => 'K7P2-QX9M']);
+        $admin = User::factory()->admin()->create(['company_id' => $company->id]);
+        $this->post('/register/join', $this->validInput());
+
+        $company->update(['status' => CompanyStatus::Suspended]);
+        $this->verifyEmail(User::query()->where('email', 'yamamoto@a.test')->sole());
+
+        Notification::assertNotSentTo($admin, MemberJoinRequested::class);
+    }
+
+    // 件名には、申請した人が入力した名前を入れない（アプリの言葉に見えて、だましに使われないように）
+    public function test_join_request_subject_does_not_contain_the_name(): void
+    {
+        $member = User::factory()->pending()->create(['name' => '至急：アカウント停止のおそれ']);
+
+        $mail = (new MemberJoinRequested($member))->toMail(User::factory()->admin()->create());
+
+        $this->assertSame('参加の申請がありました', $mail->subject);
+        $this->assertStringContainsString('至急：アカウント停止のおそれ', (string) $mail->render());
     }
 
     // 会社を登録した社長がメール認証しても、参加の申請の知らせは送らない（承認待ちの社員ではないため）
