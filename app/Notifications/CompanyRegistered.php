@@ -29,7 +29,8 @@ class CompanyRegistered extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject("新しい会社の登録：{$this->company->name}")
+            // 件名には、入力された会社名を入れない（MemberJoinRequested と同じ理由。名前や会社名は本文だけに出す）
+            ->subject('新しい会社の登録がありました')
             ->line('新しい会社が登録されました。内容を確かめて、承認してください。')
             // 入力された文字は MailText::escape を通し、行を HtmlString で包む（くわしくは MailText のコメント）
             ->line(new HtmlString('会社名：'.MailText::escape($this->company->name)))

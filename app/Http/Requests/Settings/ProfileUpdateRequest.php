@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\Http\Requests\Concerns\NormalizesEmail;
 use App\Models\User;
 use App\Rules\NotBlockedEmail;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -10,13 +11,8 @@ use Illuminate\Validation\Rule;
 
 class ProfileUpdateRequest extends FormRequest
 {
-    // 登録（RegisterCompanyRequest）とそろえて、チェックの前にメールアドレスを小文字にして前後の空白を取る
-    protected function prepareForValidation(): void
-    {
-        if (is_string($this->input('email'))) {
-            $this->merge(['email' => strtolower(trim($this->input('email')))]);
-        }
-    }
+    // 登録・参加とそろえて、チェックの前にメールアドレスを小文字にして前後の空白を取る
+    use NormalizesEmail;
 
     /**
      * Get the validation rules that apply to the request.

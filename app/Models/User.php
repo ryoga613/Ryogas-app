@@ -40,6 +40,18 @@ class User extends Authenticatable implements MustVerifyEmail
     use HasFactory, Notifiable;
 
     /**
+     * DB の初期値（マイグレーションの default）と同じ値。変えるときは、両方をそろえる。
+     * 作ったばかりで、まだ DB から読み直していない User でも、この値を持つようにする
+     * （strict モードでは、モデルにない列を読むとエラーになるため）
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'status' => 'pending',
+        'is_developer' => false,
+    ];
+
+    /**
      * The attributes that are mass assignable.
      *
      * @var list<string>
@@ -110,5 +122,36 @@ class User extends Authenticatable implements MustVerifyEmail
         }
 
         return $this->is_developer || $this->company?->status === CompanyStatus::Active;
+    }
+
+    /**
+     * 使えない理由が「待てば使えるようになる（承認待ち・会社の停止）」ものなら、その種類を返す。
+     * 「承認を待っています」の画面（/pending）に、どの文を出すかと、参加の申請を送ってよいかに使う。
+     * 使える人や、本人が停止・却下・報告された人は null（後者は Task 8 でログアウトさせる）
+     *
+     * @return 'member_pending'|'company_pending'|'company_suspended'|null
+     */
+    public function pendingReason(): ?string
+    {
+        if ($this->canUseApp() || $this->is_developer) {
+            return null;
+        }
+
+        // 本人が停止・却下・報告された人は、待っても使えるようにならない
+        if (! in_array($this->status, [UserStatus::Active, UserStatus::Pending], true)) {
+            return null;
+        }
+
+        // 上から順に見て、最初に当てはまったものを返す。
+        // 会社が止められているかを先に見る。止められた会社の管理者には参加の申請を送らないので、
+        // 承認待ちの社員にも「申請を送りました」ではなく「利用を停止しています」を出すため
+        return match (true) {
+            $this->company?->status === CompanyStatus::Suspended => 'company_suspended',
+            // 本人が承認待ち（会社コードで参加した社員）
+            $this->status === UserStatus::Pending => 'member_pending',
+            // 本人は使えるが、会社がまだ承認待ち（会社を登録したばかりの社長）
+            $this->company?->status === CompanyStatus::Pending => 'company_pending',
+            default => null,
+        };
     }
 }

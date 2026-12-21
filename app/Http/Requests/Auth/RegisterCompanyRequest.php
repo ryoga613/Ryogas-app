@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Http\Requests\Concerns\NormalizesEmail;
 use App\Models\User;
 use App\Rules\NotBlockedEmail;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -12,19 +13,13 @@ use Illuminate\Validation\Rules\Password;
 // 会社を登録するときの入力チェック
 class RegisterCompanyRequest extends FormRequest
 {
+    // チェックの前に、メールアドレスを小文字にして前後の空白を取る
+    use NormalizesEmail;
+
     // 登録する人はまだログインしていないので、だれでも送れる（ログイン中の人は guest ミドルウェアで止める）
     public function authorize(): bool
     {
         return true;
-    }
-
-    // チェックの前に、メールアドレスを小文字にして前後の空白を取る。
-    // そうすると「同じメールアドレスか」「止めたアドレスか」も、この形で比べられる
-    protected function prepareForValidation(): void
-    {
-        if (is_string($this->input('email'))) {
-            $this->merge(['email' => strtolower(trim($this->input('email')))]);
-        }
     }
 
     /** @return array<string, ValidationRule|array<mixed>|string> */

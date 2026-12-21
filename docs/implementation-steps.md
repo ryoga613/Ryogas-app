@@ -298,16 +298,20 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 7: 会社コードで参加する
 
-**Files:** `app/Actions/Company/JoinCompany.php`、`app/Http/Requests/Auth/JoinCompanyRequest.php`、`app/Notifications/MemberJoinRequested.php`、Test: `tests/Feature/Auth/JoinCompanyTest.php`
+**Files:** `app/Actions/Company/JoinCompany.php`、`app/Http/Requests/Auth/JoinCompanyRequest.php`、`app/Http/Requests/Concerns/NormalizesEmail.php`、`app/Support/NotifyEach.php`、`app/Notifications/MemberJoinRequested.php`、Test: `tests/Feature/Auth/JoinCompanyTest.php`
 
 **Interfaces:**
 
 - Consumes: `JoinCode::normalize`、`NotBlockedEmail`
-- Produces: `JoinCompany::handle(array $input): User`（role sales、status pending）
-- ルート：`POST /register/join`
+- Produces: `JoinCompany::handle(array $input): User`（role sales、status pending）、`NormalizesEmail`（メールアドレスを小文字にして空白を取る trait。登録・参加・プロフィールで使う）、`NotifyEach::send(callable $findUsers, Notification $n): int`（宛先の探し方を受け取り、探すところから1人ずつ送るところまで try の中で動かす。失敗は report して次へ。送れた人数を返す）、`SendJoinRequest::handle(User $member): bool`（管理者の1人にでも届いたら true）
+- ルート：`POST /register/join`（`throttle:6,1`）
+- 会社は入力チェックではなく、保存の直前に JoinCompany で探す（コードの作り直し・会社の停止とのすきまをなくすため）。
+- 件名には名前を入れない（「参加の申請がありました」）。宛先は、会社が active の、active な管理者だけ
+- 管理者への MemberJoinRequested は、参加の直後ではなく、**本人がメール認証を済ませたとき**に `VerifyEmailController` から `SendJoinRequest` で送る。送れなかったら（1人にも届かなかったら）、`/pending` へ移して「管理者へのお知らせを送れませんでした」を出す。認証は済んでいてリンクからは送り直せないので、`/pending` に「管理者にもう一度知らせる」（`POST /pending/join-request`。承認待ちの社員だけ、1人1時間に3回まで）を置く。送れたかは DB に残さず、その場の結果で決める。リスナー（`Verified` イベント）にしないのは、送れたかどうかを画面に返せないため。他人のメールアドレスで申請されても、管理者に届かないようにするため（detailed-design 4章の手順4→5）。宛先は active な管理者だけで、NotifyEach で送る。同時の2回目でメールアドレスがユニーク制約に止まったら、`email` の入力エラーにする
+- あわせて Task 6 の残り：開発者への CompanyRegistered も NotifyEach で、active な開発者だけに送る
 
-* [ ] **Step 1:** テスト：`k7p2-qx9m` でも参加でき、pending の営業ができ、その会社の管理者全員に MemberJoinRequested。違うコードは `join_code` に「この会社コードは見つかりません。管理者に確かめてください」。会社が pending・suspended のコードも同じエラー。blocked\_emails は弾く
-* [ ] **Step 2:** FAIL → 作る → PASS → コミット「会社コードで参加」
+* [x] **Step 1:** テスト：`k7p2-qx9m` でも参加でき、pending の営業ができ、その会社の管理者全員に MemberJoinRequested。違うコードは `join_code` に「この会社コードは見つかりません。管理者に確かめてください」。会社が pending・suspended のコードも同じエラー。blocked\_emails は弾く
+* [x] **Step 2:** FAIL → 作る → PASS → コミット「会社コードで参加」
 
 ### Task 8: 使える人をしぼる
 
@@ -315,7 +319,8 @@ class RegisterCompanyTest extends TestCase
 
 **Interfaces:**
 
-- Produces: ミドルウェア `can-use-app`（会社の画面すべてに `['auth','verified','can-use-app']`）、`developer`（`/developer/*` に `['auth','developer']`）。`GET /pending`
+- Produces: ミドルウェア `can-use-app`（会社の画面すべてに `['auth','verified','can-use-app']`。設定の画面（プロフィール・パスワード・見た目）には `['auth','can-use-app']`。verified をつけないのは、メールアドレスを打ちまちがえた社員がプロフィールから直せるようにするため）、`developer`（`/developer/*` に `['auth','developer']`）。`GET /pending`
+- Task 7 で先に作ったもの：`EnsureUserCanUseApp`（`can-use-app`。設定の画面と dashboard につけた）、`GET /pending`（`PendingController`・`resources/js/pages/auth/pending.tsx`。`auth`・`verified`）、`POST /pending/join-request`、`User::pendingReason()`（`company_suspended` → `member_pending` → `company_pending` の順に見る。会社の停止を先に見るのは、止められた会社には申請を送らないため）。承認待ち・会社が承認待ち・会社が停止の人は `/pending` へ移す。本人が停止・却下・報告された人は、今は 403。Task 8 では、残りの「ログアウトさせて `/login` に『このアカウントは使えません』」と開発者の行き先を作り、ほかの会社の画面にも `can-use-app` をつける。`/pending` の「お問い合わせ：（開発者のメール）」の行も Task 8 で足す。承認待ちの人はメールアドレスを変えられない（打ちまちがえたら、正しいアドレスで参加し直してもらう）
 - ログイン後の行き先（Fortify の LoginResponse を差し替え）：開発者 → `/developer/companies`、それ以外 → `/`
 
 | ログインした人が `/` を開く | 結果 |
@@ -334,11 +339,11 @@ class RegisterCompanyTest extends TestCase
 
 **Interfaces:**
 
-- Produces: `ApproveCompany::handle(Company $c, User $dev): void`（status active、approved\_at、最初の管理者の approved\_at も今、管理者全員に CompanyApproved（会社コード入り）、Audit `company.approved`）、`SuspendCompany` / `ResumeCompany`（同じ形、Audit `company.suspended`）、コマンド `user:make-developer {email} {name}`（パスワードを聞いて作る）
+- Produces: `ApproveCompany::handle(Company $c, User $dev): void`（status active、approved\_at、最初の管理者の approved\_at も今、管理者全員に CompanyApproved（会社コード入り）、Audit `company.approved`）、`SuspendCompany` / `ResumeCompany`（同じ形、Audit `company.suspended`）、コマンド `user:make-developer {email} {name}`（パスワードを聞いて作る。`is_developer = true`・`status = active`・`role = null`・`company_id = null`・メール認証済みで作る。users.status の初期値は pending なので、active を必ず入れる。開発者は tinker などで手で作らず、必ずこのコマンドで作る）
 - ルート：`GET /developer/companies`（`?status=`）、`POST /developer/companies/{company}/approve|suspend|resume`、`GET /developer/blocked-emails`、`DELETE /developer/blocked-emails/{blockedEmail}`
 - 画面に渡すのは会社名・宅建業の免許番号・状態・登録日・管理者の名前とメール・社員数だけ（案件などは渡さない）
 
-* [ ] **Step 1:** テスト：承認で active になり CompanyApproved が届く。pending でない会社の承認は 422。停止・再開。解除で blocked\_emails の行が消え、そのメールアドレスで登録できる。props に案件の数などが入っていない
+* [ ] **Step 1:** テスト：`user:make-developer` で作った開発者は active で、会社が登録されると CompanyRegistered が届く。承認で active になり CompanyApproved が届く。pending でない会社の承認は 422。停止・再開。解除で blocked\_emails の行が消え、そのメールアドレスで登録できる。props に案件の数などが入っていない
 * [ ] **Step 2:** FAIL → 作る（03 の 15章）→ PASS → コミット「開発者用画面」
 
 ### Task 10: 社員の承認・報告・権限・停止、会社コードの作り直し
@@ -347,10 +352,10 @@ class RegisterCompanyTest extends TestCase
 
 **Interfaces:**
 
-- Produces: `ApproveMember::handle(User $admin, User $member): void`（active、approved\_at、MemberApproved、Audit `member.approved`）、`ReportMember::handle(User $admin, User $member): void`（status reported・reported\_at・reported\_by、blocked\_emails に1行、開発者全員に MemberReported（会社名・申請日時・名前・メール）、Audit `member.reported`）、`ChangeMemberRole::handle(User $admin, User $member, UserRole $role)`、`SuspendMember` / `ResumeMember`（Audit `member.suspended`）、`RegenerateJoinCode::handle(Company $c): string`。`UserPolicy::manage(User $admin, User $member): bool`（admin で同じ会社で本人以外）
-- ルート：`GET /settings/members`、`POST /settings/members/{user}/approve|report|suspend|resume`、`PUT /settings/members/{user}`（role・takken\_number）、`POST /settings/join-code`
+- Produces: `ApproveMember::handle(User $admin, User $member, UserRole $role): void`（role は承認の画面で選ぶ。営業か管理者。メール認証していない人は承認できない（二重の守り。申請の知らせはメール認証のあとに届くので、ふつうは起きない）。active、approved\_at、MemberApproved、Audit `member.approved`）、`ReportMember::handle(User $admin, User $member): void`（status reported・reported\_at・reported\_by、blocked\_emails に1行、開発者全員に MemberReported（会社名・申請日時・名前・メール）、Audit `member.reported`）、`ChangeMemberRole::handle(User $admin, User $member, UserRole $role)`、`SuspendMember` / `ResumeMember`（Audit `member.suspended`）、`RegenerateJoinCode::handle(Company $c): string`。`UserPolicy::manage(User $admin, User $member): bool`（admin で同じ会社で本人以外）
+- ルート：`GET /settings/members`、`POST /settings/members/{user}/approve|report|suspend|resume`（approve は `role` を受け取る。送られなければ sales）、`PUT /settings/members/{user}`（role・takken\_number）、`POST /settings/join-code`
 
-* [ ] **Step 1:** テスト：上の動きそれぞれ。承認・報告は pending の人だけ（ほかは 422）。自分自身の停止・権限変更は 403。営業が操作すると 403。ほかの会社の社員は 404。作り直した後、古いコードで参加できない
+* [ ] **Step 1:** テスト：上の動きそれぞれ。管理者として承認できる。role を送らなければ営業になる。role に sales・admin 以外は入れられない。メール認証していない人は承認できない（422）。承認・報告は pending の人だけ（ほかは 422）。自分自身の停止・権限変更は 403。営業が操作すると 403。ほかの会社の社員は 404。作り直した後、古いコードで参加できない
 * [ ] **Step 2:** FAIL → 作る → PASS → コミット「社員の承認と報告」
 
 ### Task 11: ログインまわりの画面と共通の枠
@@ -719,7 +724,7 @@ class InitialCostCalculatorTest extends TestCase
 
 **Interfaces:**
 
-- Produces: 案件の担当者のうち active な人全員に ApplicationFormSubmitted（件名「申込みが届きました：田中さん」、本文は呼び名と物件名、申込み内容を見る画面へのボタン）。`ShouldQueue`。ほかの通知（Task 6・7・9・10）も `ShouldQueue` にそろえる
+- Produces: 案件の担当者のうち active な人全員に ApplicationFormSubmitted（件名「申込みが届きました」。お客さんの呼び名は件名に入れない、本文は呼び名と物件名、申込み内容を見る画面へのボタン）。`ShouldQueue`。ほかの通知（Task 6・7・9・10）も `ShouldQueue` にそろえる
 
 * [ ] **Step 1:** テスト：担当2人に届き、停止中の担当には届かない。本文に answers の氏名・電話などが入っていない
 * [ ] **Step 2:** FAIL → 作る → PASS。`sail artisan queue:work` を動かして Mailpit で全部のメール（03 の 16章）を目で見る → コミット「申込みの通知」
@@ -732,7 +737,7 @@ class InitialCostCalculatorTest extends TestCase
 
 - [ ] **Step 1:** テスト：403・404・500 で日本語の画面、`/up` が 200、`schedule:list` に `cases:purge`（3:00）と `backup:run`（2:00）がある
 - [ ] **Step 2:** `sail composer require spatie/laravel-backup`。DB を毎日 2:00、14日分残す
-- [ ] **Step 3:** `docs/deploy.md` に書く：本番の `.env`（`APP_ENV=production`、`APP_DEBUG=false`、`APP_URL` は https、DB、`MAIL_*`、`QUEUE_CONNECTION=database`、`SESSION_SECURE_COOKIE=true`）、キューのワーカーとスケジューラーを動かすこと、最初に流すコマンド（`migrate --force`、`db:seed --class=DisclosureTemplateSeeder --force`、`user:make-developer`）。あわせて次も書く：クラスを指定しない `db:seed` は本番で流さない。`.env` を `.env.example` から写したままだと `APP_ENV=local` になり、デモデータ（パスワード `password` の管理者と、会社コード K7P2-QX9M）が入ってしまうため。流す前に `php artisan about` で Environment が production かを確かめる
+- [ ] **Step 3:** `docs/deploy.md` に書く：本番の `.env`（`APP_ENV=production`、`APP_DEBUG=false`、`APP_URL` は https、DB、`MAIL_*`、`QUEUE_CONNECTION=database`、`SESSION_SECURE_COOKIE=true`）、キューのワーカーとスケジューラーを動かすこと、最初に流すコマンド（`migrate --force`、`db:seed --class=DisclosureTemplateSeeder --force`、`user:make-developer`）。開発者は必ず `user:make-developer` で作る（tinker で `is_developer` だけを付けると status が pending のままになり、会社の登録の知らせが届かない）。あわせて次も書く：クラスを指定しない `db:seed` は本番で流さない。`.env` を `.env.example` から写したままだと `APP_ENV=local` になり、デモデータ（パスワード `password` の管理者と、会社コード K7P2-QX9M）が入ってしまうため。流す前に `php artisan about` で Environment が production かを確かめる
 - [ ] **Step 4:** `sail test` 全部 PASS、`sail npm run build` が通る → コミット「本番の準備」
 
 ### Task 34: 本番に出す
@@ -747,7 +752,7 @@ class InitialCostCalculatorTest extends TestCase
 ### 通しの確認
 
 1. 会社を登録 → 確認メール → 開発者にメール → 開発者用画面で承認 → 社長にメール → ログインできる
-2. 別のメールアドレスで会社コードから参加 → 承認待ちの画面 → 管理者にメール → 承認 → 社員にメール → 使える
+2. 別のメールアドレスで会社コードから参加 → 確認メールのリンクを押す → 承認待ちの画面 → 管理者にメール → 承認 → 社員にメール → 使える
 3. 計算ルール・保証会社・固定費用・管理会社（メールのもの）・物件を登録
 4. お客さんを登録 → ホームに出る → やることを完了 → 並びが変わる
 5. 「連絡あり」→ ホームで上に来る → 「返信した」→ 印が消える
