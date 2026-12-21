@@ -303,11 +303,11 @@ class RegisterCompanyTest extends TestCase
 **Interfaces:**
 
 - Consumes: `JoinCode::normalize`、`NotBlockedEmail`
-- Produces: `JoinCompany::handle(array $input): User`（role sales、status pending）、`NormalizesEmail`（メールアドレスを小文字にして空白を取る trait。登録・参加・プロフィールで使う）、`NotifyEach::send(iterable $users, Notification $n)`（1人ずつ送り、失敗は report して次へ）
+- Produces: `JoinCompany::handle(array $input): User`（role sales、status pending）、`NormalizesEmail`（メールアドレスを小文字にして空白を取る trait。登録・参加・プロフィールで使う）、`NotifyEach::send(callable $findUsers, Notification $n): int`（宛先の探し方を受け取り、探すところから1人ずつ送るところまで try の中で動かす。失敗は report して次へ。送れた人数を返す）、`SendJoinRequest::handle(User $member): bool`（管理者の1人にでも届いたら true）
 - ルート：`POST /register/join`（`throttle:6,1`）
 - 会社は入力チェックではなく、保存の直前に JoinCompany で探す（コードの作り直し・会社の停止とのすきまをなくすため）。
 - 件名には名前を入れない（「参加の申請がありました」）。宛先は、会社が active の、active な管理者だけ
-- 管理者への MemberJoinRequested は、参加の直後ではなく、**本人がメール認証を済ませたとき**に `app/Listeners/NotifyAdminsOfJoinRequest.php`（`Verified` イベント）が送る。他人のメールアドレスで申請されても、管理者に届かないようにするため（detailed-design 4章の手順4→5）。宛先は active な管理者だけで、NotifyEach で送る。同時の2回目でメールアドレスがユニーク制約に止まったら、`email` の入力エラーにする
+- 管理者への MemberJoinRequested は、参加の直後ではなく、**本人がメール認証を済ませたとき**に `VerifyEmailController` から `SendJoinRequest` で送る。送れなかったら（1人にも届かなかったら）、`/pending` へ移して「管理者へのお知らせを送れませんでした」を出す。認証は済んでいてリンクからは送り直せないので、`/pending` に「管理者にもう一度知らせる」（`POST /pending/join-request`。承認待ちの社員だけ、1人1時間に3回まで）を置く。送れたかは DB に残さず、その場の結果で決める。リスナー（`Verified` イベント）にしないのは、送れたかどうかを画面に返せないため。他人のメールアドレスで申請されても、管理者に届かないようにするため（detailed-design 4章の手順4→5）。宛先は active な管理者だけで、NotifyEach で送る。同時の2回目でメールアドレスがユニーク制約に止まったら、`email` の入力エラーにする
 - あわせて Task 6 の残り：開発者への CompanyRegistered も NotifyEach で、active な開発者だけに送る
 
 * [x] **Step 1:** テスト：`k7p2-qx9m` でも参加でき、pending の営業ができ、その会社の管理者全員に MemberJoinRequested。違うコードは `join_code` に「この会社コードは見つかりません。管理者に確かめてください」。会社が pending・suspended のコードも同じエラー。blocked\_emails は弾く
@@ -320,7 +320,7 @@ class RegisterCompanyTest extends TestCase
 **Interfaces:**
 
 - Produces: ミドルウェア `can-use-app`（会社の画面すべてに `['auth','verified','can-use-app']`。設定の画面（プロフィール・パスワード・見た目）には `['auth','can-use-app']`。verified をつけないのは、メールアドレスを打ちまちがえた社員がプロフィールから直せるようにするため）、`developer`（`/developer/*` に `['auth','developer']`）。`GET /pending`
-- Task 7 で先に作ったもの：`EnsureUserCanUseApp`（`can-use-app`。設定の画面と dashboard につけた）、`GET /pending`（`PendingController`・`resources/js/pages/auth/pending.tsx`）、`User::pendingReason()`（`member_pending`・`company_pending`・`company_suspended`）。承認待ち・会社が承認待ち・会社が停止の人は `/pending` へ移す。本人が停止・却下・報告された人は、今は 403。Task 8 では、残りの「ログアウトさせて `/login` に『このアカウントは使えません』」と開発者の行き先を作り、ほかの会社の画面にも `can-use-app` をつける。`/pending` の「お問い合わせ：（開発者のメール）」の行も Task 8 で足す。承認待ちの人はメールアドレスを変えられない（打ちまちがえたら、正しいアドレスで参加し直してもらう）
+- Task 7 で先に作ったもの：`EnsureUserCanUseApp`（`can-use-app`。設定の画面と dashboard につけた）、`GET /pending`（`PendingController`・`resources/js/pages/auth/pending.tsx`。`auth`・`verified`）、`POST /pending/join-request`、`User::pendingReason()`（`company_suspended` → `member_pending` → `company_pending` の順に見る。会社の停止を先に見るのは、止められた会社には申請を送らないため）。承認待ち・会社が承認待ち・会社が停止の人は `/pending` へ移す。本人が停止・却下・報告された人は、今は 403。Task 8 では、残りの「ログアウトさせて `/login` に『このアカウントは使えません』」と開発者の行き先を作り、ほかの会社の画面にも `can-use-app` をつける。`/pending` の「お問い合わせ：（開発者のメール）」の行も Task 8 で足す。承認待ちの人はメールアドレスを変えられない（打ちまちがえたら、正しいアドレスで参加し直してもらう）
 - ログイン後の行き先（Fortify の LoginResponse を差し替え）：開発者 → `/developer/companies`、それ以外 → `/`
 
 | ログインした人が `/` を開く | 結果 |

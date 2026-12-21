@@ -15,7 +15,7 @@ use Throwable;
 
 /**
  * 社員が会社コードで会社に参加する。営業・承認待ちの社員を作り、本人に確認メールを送る。
- * 管理者への「参加の申請」は、本人がメール認証を済ませたときに NotifyAdminsOfJoinRequest が送る
+ * 管理者への「参加の申請」は、本人がメール認証を済ませたときに SendJoinRequest で送る（VerifyEmailController から呼ぶ）
  */
 final class JoinCompany
 {

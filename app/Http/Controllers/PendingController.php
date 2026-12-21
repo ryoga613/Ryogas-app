@@ -31,6 +31,8 @@ class PendingController extends Controller
         return Inertia::render('auth/pending', [
             'state' => $reason,
             'companyName' => $user->company?->name,
+            // 参加の申請を送れたか（join-request-sent / join-request-failed）。送ったすぐあとだけ入っている
+            'status' => $request->session()->get('status'),
         ]);
     }
 }

@@ -53,7 +53,7 @@ final class RegisterCompany
 
         // 開発者には1人ずつ送る（1人が失敗しても、ほかの人には届くように）。止められた開発者には送らない
         NotifyEach::send(
-            User::query()->where('is_developer', true)->where('status', UserStatus::Active)->get(),
+            fn () => User::query()->where('is_developer', true)->where('status', UserStatus::Active)->get(),
             new CompanyRegistered($company, $admin),
         );
 

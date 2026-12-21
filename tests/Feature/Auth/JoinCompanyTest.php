@@ -183,7 +183,8 @@ class JoinCompanyTest extends TestCase
         $this->post('/register/join', $this->validInput());
         $member = User::query()->where('email', 'yamamoto@a.test')->sole();
 
-        $this->verifyEmail($member)->assertRedirect();
+        // 1人にでも届いていれば、申請は送れたとして、ふつうに先へ進む
+        $this->verifyEmail($member)->assertRedirect()->assertSessionMissing('status');
 
         $this->assertContains('watanabe@a.test', $sentTo);
         $this->assertTrue($member->refresh()->hasVerifiedEmail());

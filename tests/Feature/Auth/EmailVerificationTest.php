@@ -24,7 +24,8 @@ class EmailVerificationTest extends TestCase
 
     public function test_email_can_be_verified(): void
     {
-        $user = User::factory()->unverified()->create();
+        // 使える社員で確かめる（承認待ちの社員は、管理者に申請を送るので、行き先が変わる。JoinRequestTest で確かめる）
+        $user = User::factory()->active()->unverified()->create();
 
         Event::fake();
 
