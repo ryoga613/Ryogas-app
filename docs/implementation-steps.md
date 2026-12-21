@@ -298,16 +298,18 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 7: 会社コードで参加する
 
-**Files:** `app/Actions/Company/JoinCompany.php`、`app/Http/Requests/Auth/JoinCompanyRequest.php`、`app/Notifications/MemberJoinRequested.php`、Test: `tests/Feature/Auth/JoinCompanyTest.php`
+**Files:** `app/Actions/Company/JoinCompany.php`、`app/Http/Requests/Auth/JoinCompanyRequest.php`、`app/Http/Requests/Concerns/NormalizesEmail.php`、`app/Support/NotifyEach.php`、`app/Notifications/MemberJoinRequested.php`、Test: `tests/Feature/Auth/JoinCompanyTest.php`
 
 **Interfaces:**
 
 - Consumes: `JoinCode::normalize`、`NotBlockedEmail`
-- Produces: `JoinCompany::handle(array $input): User`（role sales、status pending）
-- ルート：`POST /register/join`
+- Produces: `JoinCompany::handle(array $input): User`（role sales、status pending）、`NormalizesEmail`（メールアドレスを小文字にして空白を取る trait。登録・参加・プロフィールで使う）、`NotifyEach::send(iterable $users, Notification $n)`（1人ずつ送り、失敗は report して次へ）
+- ルート：`POST /register/join`（`throttle:6,1`）
+- 会社は入力チェックではなく、保存の直前に JoinCompany で探す（コードの作り直し・会社の停止とのすきまをなくすため）。知らせは active な管理者だけに、NotifyEach で送る。同時の2回目でメールアドレスがユニーク制約に止まったら、`email` の入力エラーにする
+- あわせて Task 6 の残り：開発者への CompanyRegistered も NotifyEach で、active な開発者だけに送る
 
-* [ ] **Step 1:** テスト：`k7p2-qx9m` でも参加でき、pending の営業ができ、その会社の管理者全員に MemberJoinRequested。違うコードは `join_code` に「この会社コードは見つかりません。管理者に確かめてください」。会社が pending・suspended のコードも同じエラー。blocked\_emails は弾く
-* [ ] **Step 2:** FAIL → 作る → PASS → コミット「会社コードで参加」
+* [x] **Step 1:** テスト：`k7p2-qx9m` でも参加でき、pending の営業ができ、その会社の管理者全員に MemberJoinRequested。違うコードは `join_code` に「この会社コードは見つかりません。管理者に確かめてください」。会社が pending・suspended のコードも同じエラー。blocked\_emails は弾く
+* [x] **Step 2:** FAIL → 作る → PASS → コミット「会社コードで参加」
 
 ### Task 8: 使える人をしぼる
 
@@ -347,10 +349,10 @@ class RegisterCompanyTest extends TestCase
 
 **Interfaces:**
 
-- Produces: `ApproveMember::handle(User $admin, User $member): void`（active、approved\_at、MemberApproved、Audit `member.approved`）、`ReportMember::handle(User $admin, User $member): void`（status reported・reported\_at・reported\_by、blocked\_emails に1行、開発者全員に MemberReported（会社名・申請日時・名前・メール）、Audit `member.reported`）、`ChangeMemberRole::handle(User $admin, User $member, UserRole $role)`、`SuspendMember` / `ResumeMember`（Audit `member.suspended`）、`RegenerateJoinCode::handle(Company $c): string`。`UserPolicy::manage(User $admin, User $member): bool`（admin で同じ会社で本人以外）
-- ルート：`GET /settings/members`、`POST /settings/members/{user}/approve|report|suspend|resume`、`PUT /settings/members/{user}`（role・takken\_number）、`POST /settings/join-code`
+- Produces: `ApproveMember::handle(User $admin, User $member, UserRole $role): void`（role は承認の画面で選ぶ。営業か管理者。active、approved\_at、MemberApproved、Audit `member.approved`）、`ReportMember::handle(User $admin, User $member): void`（status reported・reported\_at・reported\_by、blocked\_emails に1行、開発者全員に MemberReported（会社名・申請日時・名前・メール）、Audit `member.reported`）、`ChangeMemberRole::handle(User $admin, User $member, UserRole $role)`、`SuspendMember` / `ResumeMember`（Audit `member.suspended`）、`RegenerateJoinCode::handle(Company $c): string`。`UserPolicy::manage(User $admin, User $member): bool`（admin で同じ会社で本人以外）
+- ルート：`GET /settings/members`、`POST /settings/members/{user}/approve|report|suspend|resume`（approve は `role` を受け取る。送られなければ sales）、`PUT /settings/members/{user}`（role・takken\_number）、`POST /settings/join-code`
 
-* [ ] **Step 1:** テスト：上の動きそれぞれ。承認・報告は pending の人だけ（ほかは 422）。自分自身の停止・権限変更は 403。営業が操作すると 403。ほかの会社の社員は 404。作り直した後、古いコードで参加できない
+* [ ] **Step 1:** テスト：上の動きそれぞれ。管理者として承認できる。role を送らなければ営業になる。role に sales・admin 以外は入れられない。承認・報告は pending の人だけ（ほかは 422）。自分自身の停止・権限変更は 403。営業が操作すると 403。ほかの会社の社員は 404。作り直した後、古いコードで参加できない
 * [ ] **Step 2:** FAIL → 作る → PASS → コミット「社員の承認と報告」
 
 ### Task 11: ログインまわりの画面と共通の枠

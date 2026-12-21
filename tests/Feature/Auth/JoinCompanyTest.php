@@ -1,0 +1,183 @@
+<?php
+
+namespace Tests\Feature\Auth;
+
+use App\Actions\Company\JoinCompany;
+use App\Enums\UserRole;
+use App\Enums\UserStatus;
+use App\Models\BlockedEmail;
+use App\Models\Company;
+use App\Models\User;
+use App\Notifications\MemberJoinRequested;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+use Tests\TestCase;
+
+class JoinCompanyTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const NOT_FOUND = 'この会社コードは見つかりません。管理者に確かめてください';
+
+    // 小文字・空白つきの会社コードでも参加でき、営業・承認待ちの社員ができる
+    public function test_member_can_join_with_lowercase_code(): void
+    {
+        Notification::fake();
+        $company = Company::factory()->create(['join_code' => 'K7P2-QX9M']);
+
+        $this->post('/register/join', $this->validInput(['join_code' => ' k7p2-qx9m ']))
+            ->assertRedirect(route('verification.notice', absolute: false));
+
+        $user = User::query()->where('email', 'yamamoto@a.test')->sole();
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame($company->id, $user->company_id);
+        $this->assertSame(UserRole::Sales, $user->role);
+        $this->assertSame(UserStatus::Pending, $user->status);
+        $this->assertFalse($user->is_developer);
+        Notification::assertSentTo($user, VerifyEmail::class);
+    }
+
+    // 知らせは、その会社の active な管理者だけに届く
+    public function test_only_active_admins_of_the_company_are_notified(): void
+    {
+        Notification::fake();
+        $company = Company::factory()->create(['join_code' => 'K7P2-QX9M']);
+        $admin1 = User::factory()->admin()->create(['company_id' => $company->id]);
+        $admin2 = User::factory()->admin()->create(['company_id' => $company->id]);
+        $suspendedAdmin = User::factory()->admin()->create(['company_id' => $company->id, 'status' => UserStatus::Suspended]);
+        $sales = User::factory()->active()->create(['company_id' => $company->id]);
+        $otherAdmin = User::factory()->admin()->create();
+
+        $this->post('/register/join', $this->validInput());
+
+        Notification::assertSentTo([$admin1, $admin2], MemberJoinRequested::class);
+        Notification::assertNotSentTo([$suspendedAdmin, $sales, $otherAdmin], MemberJoinRequested::class);
+    }
+
+    // 違うコード、承認待ち・停止中の会社のコードは、どれも同じエラー
+    public function test_unknown_or_unusable_codes_are_rejected(): void
+    {
+        Company::factory()->pending()->create(['join_code' => 'PEND-2222']);
+        Company::factory()->create(['join_code' => 'STOP-3333', 'status' => 'suspended']);
+
+        foreach (['ZZZZ-9999', 'PEND-2222', 'STOP-3333'] as $code) {
+            $this->post('/register/join', $this->validInput(['join_code' => $code]))
+                ->assertSessionHasErrors(['join_code' => self::NOT_FOUND]);
+        }
+
+        $this->assertFalse(User::query()->where('email', 'yamamoto@a.test')->exists());
+    }
+
+    // 止めたメールアドレスは、大文字で入れても参加できない
+    public function test_blocked_email_cannot_join(): void
+    {
+        Company::factory()->create(['join_code' => 'K7P2-QX9M']);
+        BlockedEmail::query()->create(['email' => 'yamamoto@a.test']);
+
+        $this->post('/register/join', $this->validInput(['email' => 'YAMAMOTO@a.test']))
+            ->assertSessionHasErrors(['email' => 'このメールアドレスは登録できません']);
+    }
+
+    // 同じメールアドレスでは2回参加できない
+    public function test_same_email_cannot_join_twice(): void
+    {
+        Company::factory()->create(['join_code' => 'K7P2-QX9M']);
+        User::factory()->create(['email' => 'yamamoto@a.test']);
+
+        $this->post('/register/join', $this->validInput(['email' => 'Yamamoto@A.test']))
+            ->assertSessionHasErrors('email');
+    }
+
+    // 画面から役割や開発者の印を送っても、営業・承認待ちになる（まとめて代入されない）
+    public function test_permission_fields_from_request_are_ignored(): void
+    {
+        Notification::fake();
+        $company = Company::factory()->create(['join_code' => 'K7P2-QX9M']);
+
+        $this->post('/register/join', $this->validInput([
+            'is_developer' => true, 'role' => 'admin', 'status' => 'active', 'company_id' => 999,
+        ]));
+
+        $user = User::query()->where('email', 'yamamoto@a.test')->sole();
+        $this->assertFalse($user->is_developer);
+        $this->assertSame(UserRole::Sales, $user->role);
+        $this->assertSame(UserStatus::Pending, $user->status);
+        $this->assertSame($company->id, $user->company_id);
+    }
+
+    // 1人の管理者への送信が失敗しても、ほかの管理者には届き、参加も済む
+    public function test_other_admins_are_notified_even_if_one_fails(): void
+    {
+        $company = Company::factory()->create(['join_code' => 'K7P2-QX9M']);
+        User::factory()->admin()->create(['company_id' => $company->id, 'email' => 'broken@a.test']);
+        User::factory()->admin()->create(['company_id' => $company->id, 'email' => 'watanabe@a.test']);
+
+        $sentTo = [];
+        Event::listen(MessageSending::class, function (MessageSending $event) use (&$sentTo): void {
+            $to = $event->message->getTo()[0]->getAddress();
+            if ($to === 'broken@a.test') {
+                throw new RuntimeException('このアドレスには送れません');
+            }
+            $sentTo[] = $to;
+        });
+
+        $this->post('/register/join', $this->validInput())
+            ->assertRedirect(route('verification.notice', absolute: false));
+
+        $this->assertContains('watanabe@a.test', $sentTo);
+        $this->assertTrue(User::query()->where('email', 'yamamoto@a.test')->exists());
+    }
+
+    // 同時に2回送られて、2回目が入力チェックをすり抜けても、500 ではなくメールアドレスの入力エラーになる
+    public function test_duplicate_email_that_slips_past_validation_becomes_a_validation_error(): void
+    {
+        Notification::fake();
+        Company::factory()->create(['join_code' => 'K7P2-QX9M']);
+        User::factory()->create(['email' => 'yamamoto@a.test']);
+        $usersBefore = User::query()->count();
+
+        try {
+            // 入力チェックを通ったあとの値を、Action に直接渡す（同時の2回目と同じ状態）
+            app(JoinCompany::class)->handle([
+                'join_code' => 'K7P2-QX9M', 'name' => '山本', 'email' => 'yamamoto@a.test', 'password' => 'password1234',
+            ]);
+            $this->fail('ValidationException が出るはず');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('email', $e->errors());
+        }
+
+        $this->assertSame($usersBefore, User::query()->count());
+    }
+
+    // ログイン中の人は参加できない
+    public function test_logged_in_user_cannot_join(): void
+    {
+        Company::factory()->create(['join_code' => 'K7P2-QX9M']);
+
+        $this->actingAs(User::factory()->active()->create())
+            ->post('/register/join', $this->validInput())
+            ->assertRedirect();
+
+        $this->assertFalse(User::query()->where('email', 'yamamoto@a.test')->exists());
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function validInput(array $overrides = []): array
+    {
+        return array_merge([
+            'join_code' => 'K7P2-QX9M',
+            'name' => '山本',
+            'email' => 'Yamamoto@A.test',
+            'password' => 'password1234',
+            'password_confirmation' => 'password1234',
+        ], $overrides);
+    }
+}

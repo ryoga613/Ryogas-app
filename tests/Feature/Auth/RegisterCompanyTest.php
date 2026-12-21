@@ -183,6 +183,39 @@ class RegisterCompanyTest extends TestCase
         $this->assertSame($companiesBefore, Company::query()->count());
     }
 
+    // 止められた開発者には、登録の知らせを送らない
+    public function test_suspended_developers_are_not_notified(): void
+    {
+        Notification::fake();
+        $dev = User::factory()->developer()->create();
+        $suspendedDev = User::factory()->developer()->create(['status' => UserStatus::Suspended]);
+
+        $this->post('/register/company', $this->validInput());
+
+        Notification::assertSentTo($dev, CompanyRegistered::class);
+        Notification::assertNotSentTo($suspendedDev, CompanyRegistered::class);
+    }
+
+    // 1人の開発者への送信が失敗しても、ほかの開発者には届く
+    public function test_other_developers_are_notified_even_if_one_fails(): void
+    {
+        User::factory()->developer()->create(['email' => 'broken@dev.test']);
+        User::factory()->developer()->create(['email' => 'ok@dev.test']);
+
+        $sentTo = [];
+        Event::listen(MessageSending::class, function (MessageSending $event) use (&$sentTo): void {
+            $to = $event->message->getTo()[0]->getAddress();
+            if ($to === 'broken@dev.test') {
+                throw new RuntimeException('このアドレスには送れません');
+            }
+            $sentTo[] = $to;
+        });
+
+        $this->post('/register/company', $this->validInput());
+
+        $this->assertContains('ok@dev.test', $sentTo);
+    }
+
     // ログイン中の人は登録できない
     public function test_logged_in_user_cannot_register(): void
     {

@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Actions\Company\JoinCompany;
 use App\Actions\Company\RegisterCompany;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\JoinCompanyRequest;
 use App\Http\Requests\Auth\RegisterCompanyRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -17,6 +19,18 @@ class RegisterController extends Controller
         $admin = $registerCompany->handle($request->validated());
 
         Auth::login($admin);
+        // ログインしたらセッションの ID を作り直す（前の ID を盗まれていても使えないように）
+        $request->session()->regenerate();
+
+        return redirect()->route('verification.notice');
+    }
+
+    // 会社コードで参加して、そのままログインし、確認メールの画面へ
+    public function storeJoin(JoinCompanyRequest $request, JoinCompany $joinCompany): RedirectResponse
+    {
+        $member = $joinCompany->handle($request->validated());
+
+        Auth::login($member);
         // ログインしたらセッションの ID を作り直す（前の ID を盗まれていても使えないように）
         $request->session()->regenerate();
 

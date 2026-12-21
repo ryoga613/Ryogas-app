@@ -9,10 +9,10 @@ use App\Models\Company;
 use App\Models\User;
 use App\Notifications\CompanyRegistered;
 use App\Support\JoinCode;
+use App\Support\NotifyEach;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -51,14 +51,11 @@ final class RegisterCompany
             report($e);
         }
 
-        try {
-            Notification::send(
-                User::query()->where('is_developer', true)->get(),
-                new CompanyRegistered($company, $admin),
-            );
-        } catch (Throwable $e) {
-            report($e);
-        }
+        // 開発者には1人ずつ送る（1人が失敗しても、ほかの人には届くように）。止められた開発者には送らない
+        NotifyEach::send(
+            User::query()->where('is_developer', true)->where('status', UserStatus::Active)->get(),
+            new CompanyRegistered($company, $admin),
+        );
 
         return $admin;
     }
