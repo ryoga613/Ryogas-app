@@ -15,6 +15,8 @@ interface PendingProps {
     state: PendingState;
     companyName: string | null;
     status: JoinRequestStatus | null;
+    // お問い合わせのメールアドレス（config/app.php の contact_email）。null なら、その行は出さない
+    contactEmail: string | null;
 }
 
 // 状態ごとの見出しと文（画面モックの5章）
@@ -59,7 +61,7 @@ const statusMessages: Record<JoinRequestStatus, { text: string; className: strin
 
 // 「承認を待っています」の画面（/pending）。ほかの画面には行けないので、ログアウトだけ置く。
 // 承認待ちの社員には、管理者へのお知らせを送り直すボタンも置く（メール認証のときに送れなかった場合のため）
-export default function Pending({ state, companyName, status }: PendingProps) {
+export default function Pending({ state, companyName, status, contactEmail }: PendingProps) {
     const { title, body } = messageFor(state, companyName ?? '会社');
     // 申請を送ったあとの文は、承認待ちの社員にだけ出す
     const statusMessage = state === 'member_pending' && status ? statusMessages[status] : null;
@@ -82,6 +84,15 @@ export default function Pending({ state, companyName, status }: PendingProps) {
             </div>
 
             {statusMessage && <p className={`text-center text-sm font-medium ${statusMessage.className}`}>{statusMessage.text}</p>}
+
+            {contactEmail && (
+                <p className="text-muted-foreground text-center text-sm">
+                    お問い合わせ：
+                    <a href={`mailto:${contactEmail}`} className="underline underline-offset-4">
+                        {contactEmail}
+                    </a>
+                </p>
+            )}
 
             {state === 'member_pending' && (
                 <form onSubmit={resend}>

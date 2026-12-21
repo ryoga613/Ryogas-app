@@ -21,6 +21,8 @@ class AuthenticatedSessionController extends Controller
         return Inertia::render('auth/login', [
             'canResetPassword' => Route::has('password.request'),
             'status' => $request->session()->get('status'),
+            // 使えないアカウントでログアウトさせられたときの理由（EnsureUserCanUseApp が入れる）。赤い文字で出す
+            'accountError' => $request->session()->get('account_error'),
         ]);
     }
 
@@ -33,7 +35,13 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('dashboard', absolute: false));
+        // ログインしたあとの行き先：開発者は開発者の画面、それ以外は会社の画面。
+        // 使えない人もいったんここへ移り、その画面の入口（can-use-app）で、承認待ちの画面へ移すかログアウトさせる
+        $home = $request->user()?->is_developer
+            ? route('developer.companies', absolute: false)
+            : route('dashboard', absolute: false);
+
+        return redirect()->intended($home);
     }
 
     /**

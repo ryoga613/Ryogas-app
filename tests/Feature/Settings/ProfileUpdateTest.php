@@ -30,10 +30,10 @@ class ProfileUpdateTest extends TestCase
     public function test_users_who_cannot_use_the_app_cannot_open_or_update_profile(): void
     {
         $suspendedCompany = Company::factory()->create(['status' => CompanyStatus::Suspended]);
-        // 承認待ち・会社が停止の人は「承認待ち」の画面へ、本人が停止中の人は 403（Task 8 でログアウトさせる形にする）
+        // 承認待ち・会社が停止の人は「承認待ち」の画面へ、本人が停止中の人はログアウトしてログイン画面へ
         $users = [
             '承認待ち' => [User::factory()->pending()->create(['email' => 'pending@a.test']), 'pending'],
-            '停止中' => [User::factory()->suspended()->create(['email' => 'suspended@a.test']), 403],
+            '停止中' => [User::factory()->suspended()->create(['email' => 'suspended@a.test']), 'login'],
             '会社が停止' => [User::factory()->active()->create(['email' => 'stopped@a.test', 'company_id' => $suspendedCompany->id]), 'pending'],
         ];
 
@@ -42,7 +42,7 @@ class ProfileUpdateTest extends TestCase
             $update = $this->actingAs($user)->patch('/settings/profile', ['name' => '変えた名前', 'email' => 'changed@a.test']);
 
             foreach ([$show, $update] as $response) {
-                $expected === 403 ? $response->assertForbidden() : $response->assertRedirect(route('pending', absolute: false));
+                $response->assertRedirect(route($expected, absolute: false));
             }
             $this->assertNotSame('changed@a.test', $user->refresh()->email, $label);
         }
