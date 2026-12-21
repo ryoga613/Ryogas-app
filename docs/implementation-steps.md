@@ -320,7 +320,7 @@ class RegisterCompanyTest extends TestCase
 **Interfaces:**
 
 - Produces: ミドルウェア `can-use-app`（会社の画面すべてに `['auth','verified','can-use-app']`。設定の画面（プロフィール・パスワード・見た目）には `['auth','can-use-app']`。verified をつけないのは、メールアドレスを打ちまちがえた社員がプロフィールから直せるようにするため）、`developer`（`/developer/*` に `['auth','developer']`）。`GET /pending`
-- `EnsureUserCanUseApp`（`can-use-app`）は Task 7 で先に作り、設定の画面と dashboard につけた。今は使えない人に 403 を返すだけ。Task 8 では、下の表のとおり `/pending` へ移す・ログアウトさせる形に変え、ほかの会社の画面にもつける。承認待ちの人はメールアドレスを変えられない（打ちまちがえたら、正しいアドレスで参加し直してもらう）
+- Task 7 で先に作ったもの：`EnsureUserCanUseApp`（`can-use-app`。設定の画面と dashboard につけた）、`GET /pending`（`PendingController`・`resources/js/pages/auth/pending.tsx`）、`User::pendingReason()`（`member_pending`・`company_pending`・`company_suspended`）。承認待ち・会社が承認待ち・会社が停止の人は `/pending` へ移す。本人が停止・却下・報告された人は、今は 403。Task 8 では、残りの「ログアウトさせて `/login` に『このアカウントは使えません』」と開発者の行き先を作り、ほかの会社の画面にも `can-use-app` をつける。`/pending` の「お問い合わせ：（開発者のメール）」の行も Task 8 で足す。承認待ちの人はメールアドレスを変えられない（打ちまちがえたら、正しいアドレスで参加し直してもらう）
 - ログイン後の行き先（Fortify の LoginResponse を差し替え）：開発者 → `/developer/companies`、それ以外 → `/`
 
 | ログインした人が `/` を開く | 結果 |

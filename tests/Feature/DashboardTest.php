@@ -30,11 +30,11 @@ class DashboardTest extends TestCase
         $this->get('/dashboard')->assertRedirect(route('verification.notice', absolute: false));
     }
 
-    // 承認待ちの社員は、dashboard を開けない
-    public function test_pending_users_cannot_visit_the_dashboard(): void
+    // 承認待ちの社員は、dashboard を開けず、「承認待ち」の画面へ移る
+    public function test_pending_users_are_redirected_to_the_pending_page(): void
     {
         $this->actingAs(User::factory()->pending()->create());
 
-        $this->get('/dashboard')->assertForbidden();
+        $this->get('/dashboard')->assertRedirect(route('pending', absolute: false));
     }
 }

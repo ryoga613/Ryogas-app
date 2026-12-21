@@ -123,4 +123,28 @@ class User extends Authenticatable implements MustVerifyEmail
 
         return $this->is_developer || $this->company?->status === CompanyStatus::Active;
     }
+
+    /**
+     * 使えない理由が「待てば使えるようになる（承認待ち・会社の停止）」ものなら、その種類を返す。
+     * 「承認を待っています」の画面（/pending）に、どの文を出すかに使う。
+     * 使える人や、本人が停止・却下・報告された人は null（後者は Task 8 でログアウトさせる）
+     *
+     * @return 'member_pending'|'company_pending'|'company_suspended'|null
+     */
+    public function pendingReason(): ?string
+    {
+        if ($this->canUseApp() || $this->is_developer) {
+            return null;
+        }
+
+        return match (true) {
+            // 本人が承認待ち（会社コードで参加した社員）
+            $this->status === UserStatus::Pending => 'member_pending',
+            // 本人は使えるが、会社がまだ承認待ち（会社を登録したばかりの社長）
+            $this->status === UserStatus::Active && $this->company?->status === CompanyStatus::Pending => 'company_pending',
+            // 本人は使えるが、会社が止められている
+            $this->status === UserStatus::Active && $this->company?->status === CompanyStatus::Suspended => 'company_suspended',
+            default => null,
+        };
+    }
 }
