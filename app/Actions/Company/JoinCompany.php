@@ -7,8 +7,6 @@ use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\Company;
 use App\Models\User;
-use App\Notifications\MemberJoinRequested;
-use App\Support\NotifyEach;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -16,8 +14,8 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * 社員が会社コードで会社に参加する。営業・承認待ちの社員を作り、
- * 本人に確認メール、その会社の管理者に「参加の申請」を知らせる
+ * 社員が会社コードで会社に参加する。営業・承認待ちの社員を作り、本人に確認メールを送る。
+ * 管理者への「参加の申請」は、本人がメール認証を済ませたときに NotifyAdminsOfJoinRequest が送る
  */
 final class JoinCompany
 {
@@ -38,22 +36,13 @@ final class JoinCompany
             throw $e;
         }
 
-        // 知らせは、参加が確定してから出す。メールの送信に失敗しても、ログインと確認画面への移動までは済ませる
+        // 確認メールは、参加が確定してから出す。送信に失敗しても、ログインと確認画面への移動までは済ませる
+        // （確認画面から送り直せる）
         try {
-            event(new Registered($member)); // 確認メールを送る
+            event(new Registered($member));
         } catch (Throwable $e) {
             report($e);
         }
-
-        // その会社の、使える（active な）管理者に1人ずつ送る
-        NotifyEach::send(
-            User::query()
-                ->where('company_id', $member->company_id)
-                ->where('role', UserRole::Admin)
-                ->where('status', UserStatus::Active)
-                ->get(),
-            new MemberJoinRequested($member),
-        );
 
         return $member;
     }

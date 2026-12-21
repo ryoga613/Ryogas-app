@@ -14,8 +14,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 class JoinCompanyTest extends TestCase
@@ -42,8 +45,20 @@ class JoinCompanyTest extends TestCase
         Notification::assertSentTo($user, VerifyEmail::class);
     }
 
-    // 知らせは、その会社の active な管理者だけに届く
-    public function test_only_active_admins_of_the_company_are_notified(): void
+    // 参加しただけでは、管理者に知らせない（本人がメールアドレスを確かめるまで待つ）
+    public function test_admins_are_not_notified_before_email_verification(): void
+    {
+        Notification::fake();
+        $company = Company::factory()->create(['join_code' => 'K7P2-QX9M']);
+        $admin = User::factory()->admin()->create(['company_id' => $company->id]);
+
+        $this->post('/register/join', $this->validInput());
+
+        Notification::assertNotSentTo($admin, MemberJoinRequested::class);
+    }
+
+    // メール認証が済むと、その会社の active な管理者だけに知らせが届く
+    public function test_only_active_admins_of_the_company_are_notified_after_verification(): void
     {
         Notification::fake();
         $company = Company::factory()->create(['join_code' => 'K7P2-QX9M']);
@@ -54,6 +69,7 @@ class JoinCompanyTest extends TestCase
         $otherAdmin = User::factory()->admin()->create();
 
         $this->post('/register/join', $this->validInput());
+        $this->verifyEmail(User::query()->where('email', 'yamamoto@a.test')->sole());
 
         Notification::assertSentTo([$admin1, $admin2], MemberJoinRequested::class);
         Notification::assertNotSentTo([$suspendedAdmin, $sales, $otherAdmin], MemberJoinRequested::class);
@@ -110,7 +126,19 @@ class JoinCompanyTest extends TestCase
         $this->assertSame($company->id, $user->company_id);
     }
 
-    // 1人の管理者への送信が失敗しても、ほかの管理者には届き、参加も済む
+    // 会社を登録した社長がメール認証しても、参加の申請の知らせは送らない（承認待ちの社員ではないため）
+    public function test_company_founder_verification_does_not_send_join_request(): void
+    {
+        Notification::fake();
+        $company = Company::factory()->pending()->create();
+        $founder = User::factory()->admin()->unverified()->create(['company_id' => $company->id]);
+
+        $this->verifyEmail($founder);
+
+        Notification::assertNothingSent();
+    }
+
+    // 1人の管理者への送信が失敗しても、ほかの管理者には届き、メール認証も済む
     public function test_other_admins_are_notified_even_if_one_fails(): void
     {
         $company = Company::factory()->create(['join_code' => 'K7P2-QX9M']);
@@ -126,11 +154,13 @@ class JoinCompanyTest extends TestCase
             $sentTo[] = $to;
         });
 
-        $this->post('/register/join', $this->validInput())
-            ->assertRedirect(route('verification.notice', absolute: false));
+        $this->post('/register/join', $this->validInput());
+        $member = User::query()->where('email', 'yamamoto@a.test')->sole();
+
+        $this->verifyEmail($member)->assertRedirect();
 
         $this->assertContains('watanabe@a.test', $sentTo);
-        $this->assertTrue(User::query()->where('email', 'yamamoto@a.test')->exists());
+        $this->assertTrue($member->refresh()->hasVerifiedEmail());
     }
 
     // 同時に2回送られて、2回目が入力チェックをすり抜けても、500 ではなくメールアドレスの入力エラーになる
@@ -164,6 +194,22 @@ class JoinCompanyTest extends TestCase
             ->assertRedirect();
 
         $this->assertFalse(User::query()->where('email', 'yamamoto@a.test')->exists());
+    }
+
+    /**
+     * メールの確認リンクを、本人として開く
+     *
+     * @return TestResponse<Response>
+     */
+    private function verifyEmail(User $user): TestResponse
+    {
+        $url = URL::temporarySignedRoute(
+            'verification.verify',
+            now()->addMinutes(60),
+            ['id' => $user->id, 'hash' => sha1($user->email)],
+        );
+
+        return $this->actingAs($user)->get($url);
     }
 
     /**
