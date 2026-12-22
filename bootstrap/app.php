@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\EnsureCompanyMember;
+use App\Http\Middleware\EnsureDeveloper;
 use App\Http\Middleware\EnsureUserCanUseApp;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
@@ -22,6 +24,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // ルートで ->middleware('can-use-app') と書けるように、短い名前をつける
         $middleware->alias([
             'can-use-app' => EnsureUserCanUseApp::class,
+            'company-member' => EnsureCompanyMember::class,
+            'developer' => EnsureDeveloper::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

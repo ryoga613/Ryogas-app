@@ -3,6 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use App\Enums\CompanyStatus;
+use App\Http\Middleware\EnsureUserCanUseApp;
 use App\Models\Company;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -57,13 +58,15 @@ class PendingTest extends TestCase
         $this->get('/pending')->assertRedirect(route('dashboard', absolute: false));
     }
 
-    // 本人が止められた人は、今は 403（Task 8 でログアウトさせる形にする）
-    public function test_suspended_user_gets_forbidden(): void
+    // 本人が止められた人は、待っても使えないので、/pending を開いてもログアウトされる
+    public function test_suspended_user_is_logged_out_from_pending_page(): void
     {
         $this->actingAs(User::factory()->suspended()->create());
 
-        $this->get('/dashboard')->assertForbidden();
-        $this->get('/pending')->assertForbidden();
+        $this->followingRedirects()->get('/pending')
+            ->assertInertia(fn (Assert $page) => $page->component('auth/login', false)
+                ->where('accountError', EnsureUserCanUseApp::UNUSABLE_MESSAGE));
+        $this->assertGuest();
     }
 
     // ログインしていない人は、ログインの画面へ

@@ -32,7 +32,7 @@ GitHub ────── 【CI】フックと同じチェック ＋ テスト�
 | **phpstan-strict-rules** | `==`（ゆるい比較）、ゆるい `in_array()` など、まちがいやすい書き方 | `phpstan.neon` | コミット前・CI |
 | **PHP_CodeSniffer** ＋ **Slevomat** | 空の catch（エラーの握りつぶし）、複雑すぎる・入れ子が深すぎる・長すぎるメソッド、使っていない変数や use 文 | `phpcs.xml` | コミット前・CI |
 | **Prettier** | フロント（React）のインデント・改行のずれ、import の並び | `.prettierrc` | コミット前・CI |
-| **ESLint** | フロントのまちがい。空の catch、変えない変数を `let` にする、引数の書きかえ、React のルール | `eslint.config.js` | コミット前・CI |
+| **ESLint** | フロントのまちがい。空の catch、変えない変数を `let` にする、引数の書きかえ、`Link` の `prefetch`、React のルール | `eslint.config.js` | コミット前・CI |
 | **PHPUnit** | テスト。決めた動きのとおりになっているか | `phpunit.xml` | push 前・CI |
 | **Eloquent の厳しいモード**（`Model::shouldBeStrict()`） | N+1 問題（`with()` の書き忘れ）、`$fillable` にない列への代入、読みこんでいない列の読み取り | `app/Providers/AppServiceProvider.php` | テストを動かしたとき・開発中に画面を開いたとき（本番では止めない） |
 | **/code-review**（Claude Code） | 意味の読みにくさ、設計のまずさ、考え漏れ、エラー処理の考え方など、ルールでは決められないもの | なし | PR を出したあと（新しいチャットで、2回まで） |
@@ -74,6 +74,7 @@ GitHub ────── 【CI】フックと同じチェック ＋ テスト�
 
 ### ESLint（`eslint.config.js`）
 - もとからのルール（JavaScript・TypeScript・React の推奨）に、`no-empty`・`prefer-const`・`no-param-reassign` を足している。
+- `no-restricted-syntax` で、`Link` の `prefetch`（マウスを乗せただけで、裏で画面を読みこむ）を禁止している。使っている途中で止められた人が、裏の読みこみでログアウトされ、1回しか出ない理由の文を見られなくなるため。
 - Prettier とけんかするルールは `eslint-config-prettier` で切っている。
 
 ### テストの DB（`phpunit.xml`・`.github/workflows/tests.yml`）

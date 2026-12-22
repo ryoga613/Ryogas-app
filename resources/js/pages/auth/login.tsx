@@ -18,10 +18,12 @@ interface LoginForm {
 
 interface LoginProps {
     status?: string;
+    // 使えないアカウントでログアウトさせられたときの理由。うまくいった知らせ（status）とちがい、赤い文字で出す
+    accountError?: string | null;
     canResetPassword: boolean;
 }
 
-export default function Login({ status, canResetPassword }: LoginProps) {
+export default function Login({ status, accountError, canResetPassword }: LoginProps) {
     const { data, setData, post, processing, errors, reset } = useForm<LoginForm>({
         email: '',
         password: '',
@@ -92,6 +94,8 @@ export default function Login({ status, canResetPassword }: LoginProps) {
             </form>
 
             {status && <div className="mb-4 text-center text-sm font-medium text-green-600">{status}</div>}
+
+            {accountError && <div className="mb-4 text-center text-sm font-medium text-red-600">{accountError}</div>}
         </AuthLayout>
     );
 }

@@ -127,7 +127,7 @@ class User extends Authenticatable implements MustVerifyEmail
     /**
      * 使えない理由が「待てば使えるようになる（承認待ち・会社の停止）」ものなら、その種類を返す。
      * 「承認を待っています」の画面（/pending）に、どの文を出すかと、参加の申請を送ってよいかに使う。
-     * 使える人や、本人が停止・却下・報告された人は null（後者は Task 8 でログアウトさせる）
+     * 使える人や、本人が停止・却下・報告された人は null（後者は can-use-app がログアウトさせる）
      *
      * @return 'member_pending'|'company_pending'|'company_suspended'|null
      */

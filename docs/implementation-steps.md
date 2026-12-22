@@ -315,23 +315,33 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 8: 使える人をしぼる
 
-**Files:** `app/Http/Middleware/{EnsureUserCanUseApp,EnsureDeveloper}.php`、`app/Http/Controllers/PendingController.php`、`bootstrap/app.php`、`routes/web.php`、Test: `tests/Feature/Auth/AccessTest.php`
+**Files:** `app/Http/Middleware/{EnsureUserCanUseApp,EnsureCompanyMember,EnsureDeveloper}.php`、`app/Http/Controllers/PendingController.php`、`app/Http/Controllers/Auth/AuthenticatedSessionController.php`、`bootstrap/app.php`、`routes/web.php`、`config/app.php`（`contact_email`）、`resources/js/pages/developer/companies.tsx`（仮の画面）、Test: `tests/Feature/Auth/AccessTest.php`、`tests/Feature/RouteProtectionTest.php`
 
 **Interfaces:**
 
-- Produces: ミドルウェア `can-use-app`（会社の画面すべてに `['auth','verified','can-use-app']`。設定の画面（プロフィール・パスワード・見た目）には `['auth','can-use-app']`。verified をつけないのは、メールアドレスを打ちまちがえた社員がプロフィールから直せるようにするため）、`developer`（`/developer/*` に `['auth','developer']`）。`GET /pending`
-- Task 7 で先に作ったもの：`EnsureUserCanUseApp`（`can-use-app`。設定の画面と dashboard につけた）、`GET /pending`（`PendingController`・`resources/js/pages/auth/pending.tsx`。`auth`・`verified`）、`POST /pending/join-request`、`User::pendingReason()`（`company_suspended` → `member_pending` → `company_pending` の順に見る。会社の停止を先に見るのは、止められた会社には申請を送らないため）。承認待ち・会社が承認待ち・会社が停止の人は `/pending` へ移す。本人が停止・却下・報告された人は、今は 403。Task 8 では、残りの「ログアウトさせて `/login` に『このアカウントは使えません』」と開発者の行き先を作り、ほかの会社の画面にも `can-use-app` をつける。`/pending` の「お問い合わせ：（開発者のメール）」の行も Task 8 で足す。承認待ちの人はメールアドレスを変えられない（打ちまちがえたら、正しいアドレスで参加し直してもらう）
-- ログイン後の行き先（Fortify の LoginResponse を差し替え）：開発者 → `/developer/companies`、それ以外 → `/`
+- Produces: ミドルウェア3つ。画面を開くたびに、上から順にふるいにかける
+  - `can-use-app`（本人と会社の状態）：待てば使える人（承認待ち・会社の承認待ち・会社の停止）は `/pending` へ。待っても使えない人（本人が停止・却下・報告、pending・停止の開発者）はログアウトさせて `/login` に「このアカウントは使えません。会社の管理者に連絡してください。」（セッションの `account_error` で渡し、ログイン画面が props の `accountError` で受けて赤い文字で出す。入力エラーにしないのは、ログイン画面の `useForm` が、ほかの画面から移ってきたときのエラーを見ないため）
+  - `company-member`（会社の画面か）：開発者は `/developer/companies` へ移す。設定の画面にはつけない（開発者も自分の設定は変える）
+  - `developer`（開発者の画面か）：開発者でなければ 403。「開発者なら通す」と書く（許可リスト）
+- ルートのグループ
+  - 会社の画面：`['auth','verified','can-use-app','company-member']`。**これから足す会社の画面は、すべてこのグループに書く**
+  - 開発者の画面（`/developer/*`）：`['auth','verified','can-use-app','developer']`。`GET /developer/companies` は仮の画面で、中身は Task 9
+  - 自分の設定の画面（プロフィール・パスワード・見た目）：`['auth','can-use-app']`。**会社の設定（Task 10 の社員・会社コード、Task 21〜23 の会社情報・計算ルール・費用・管理会社）は、URL が `settings/…` でも会社の画面のグループに書く**（開発者は会社を持たず、会社の設定を開いても使うものがないため）。verified をつけないのは、使える人がメールアドレスを変えて、まだ確かめていない間も直せるようにするため（承認待ちの社員は can-use-app で /pending へ移るので来ない。打ちまちがえたら参加し直してもらう）
+  - `RouteProtectionTest` が全部のルートを見て、許可リスト（ログイン前・ログアウト・メール認証・/pending など）以外に守りのミドルウェアがついているかを確かめる
+- ログイン後の行き先（`AuthenticatedSessionController::store`。このアプリは Fortify を使っていない）：開発者 → `/developer/companies`、それ以外 → `/dashboard`（`/` へは Task 20 でホームを作るときに切りかえる）
+- `/pending` に「お問い合わせ：（アドレス）」を出す。アドレスは `config('app.contact_email')`（`.env` の `CONTACT_EMAIL`）。空ならその行は出さない
+- Task 7 で先に作ったもの：`EnsureUserCanUseApp`、`GET /pending`（`auth`・`verified`）、`POST /pending/join-request`、`User::pendingReason()`（`company_suspended` → `member_pending` → `company_pending` の順に見る）
 
-| ログインした人が `/` を開く | 結果 |
+| ログインした人が会社の画面（`/dashboard`）を開く | 結果 |
 | --- | --- |
+| メール認証がまだ | 確認メールの画面へ |
+| 本人が rejected・reported・suspended（開発者の pending・suspended も） | ログアウトして `/login`、「このアカウントは使えません。会社の管理者に連絡してください。」 |
 | 会社が pending・suspended、または本人が pending | `/pending` へ（画面の文は 03 の 5章の表） |
-| 本人が rejected・reported・suspended | ログアウトして `/login`、「このアカウントは使えません。会社の管理者に連絡してください」 |
 | 開発者 | `/developer/companies` へ |
 | どちらも active | 開ける |
 
-- [ ] **Step 1:** 上の表をテストにする。あわせて：営業が `/developer/companies` を開くと 403。ログイン中に管理者が停止したら、次のリクエストでログアウトされる。使える人が `/pending` を開くと `/` へ
-- [ ] **Step 2:** FAIL → 作る → PASS → コミット「使える人をしぼる」
+- [x] **Step 1:** 上の表をテストにする。あわせて：営業・管理者が `/developer/companies` を開くと 403。ログイン中に管理者が停止したら、次のリクエストでログアウトされる。使える人が `/pending` を開くと dashboard へ。開発者は設定の画面を開ける。全部のルートの守りを確かめる
+- [x] **Step 2:** FAIL → 作る → PASS → コミット「使える人をしぼる」
 
 ### Task 9: 開発者用画面
 
@@ -341,6 +351,7 @@ class RegisterCompanyTest extends TestCase
 
 - Produces: `ApproveCompany::handle(Company $c, User $dev): void`（status active、approved\_at、最初の管理者の approved\_at も今、管理者全員に CompanyApproved（会社コード入り）、Audit `company.approved`）、`SuspendCompany` / `ResumeCompany`（同じ形、Audit `company.suspended`）、コマンド `user:make-developer {email} {name}`（パスワードを聞いて作る。`is_developer = true`・`status = active`・`role = null`・`company_id = null`・メール認証済みで作る。users.status の初期値は pending なので、active を必ず入れる。開発者は tinker などで手で作らず、必ずこのコマンドで作る）
 - ルート：`GET /developer/companies`（`?status=`）、`POST /developer/companies/{company}/approve|suspend|resume`、`GET /developer/blocked-emails`、`DELETE /developer/blocked-emails/{blockedEmail}`
+- `{company}`・`{blockedEmail}` のように URL にモデルが入るルートの注意（Task 8 のレビューより）：URL のモデルを DB から読む `SubstituteBindings` は、そのままだと `developer` などより先に動く。開発者でない人が `/developer/companies/{company}/approve` を試すと、「ある ID は 403・ない ID は 404」の差で、その ID の会社があるかがわかる。`bootstrap/app.php` の `$middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: …)` で、`EnsureEmailIsVerified`・`EnsureUserCanUseApp`・`EnsureCompanyMember`・`EnsureDeveloper` を先に動かす（呼んだ順に `SubstituteBindings` のすぐ前へ入るので、この4つをこの順で呼ぶ）。`Authenticate` は足さない（Laravel の一覧にもう入っていて、足すと回数の制限（throttle）よりあとに動くため）。テストで、開発者でない人には、ある ID もない ID も同じ 403 になることを確かめる
 - 画面に渡すのは会社名・宅建業の免許番号・状態・登録日・管理者の名前とメール・社員数だけ（案件などは渡さない）
 
 * [ ] **Step 1:** テスト：`user:make-developer` で作った開発者は active で、会社が登録されると CompanyRegistered が届く。承認で active になり CompanyApproved が届く。pending でない会社の承認は 422。停止・再開。解除で blocked\_emails の行が消え、そのメールアドレスで登録できる。props に案件の数などが入っていない
@@ -352,6 +363,8 @@ class RegisterCompanyTest extends TestCase
 
 **Interfaces:**
 
+- ルートは `routes/web.php` の会社の画面のグループ（`['auth','verified','can-use-app','company-member']`）に書く。URL が `settings/…` でも、`routes/settings.php`（自分の設定）には書かない（Task 8。`RouteProtectionTest` が確かめる）
+- `{user}` のように URL にモデルが入るルートの注意（Task 8 のレビューより）：URL のモデルを DB から読む `SubstituteBindings` が can-use-app などより先に動くと、承認待ち・停止中の人や開発者が ID を試したとき、「ない ID は 404・ある ID は /pending などへ」の差で、その ID の人がいるかがわかる。Task 9 で `bootstrap/app.php` に書いた順番の設定（`EnsureEmailIsVerified`・`EnsureUserCanUseApp`・`EnsureCompanyMember`・`EnsureDeveloper` を先に動かす）が、`{user}` のルートにも効く。テストで、ある ID もない ID も、承認待ちの人は同じ /pending、開発者は同じ開発者の画面へ移ることを確かめる
 - Produces: `ApproveMember::handle(User $admin, User $member, UserRole $role): void`（role は承認の画面で選ぶ。営業か管理者。メール認証していない人は承認できない（二重の守り。申請の知らせはメール認証のあとに届くので、ふつうは起きない）。active、approved\_at、MemberApproved、Audit `member.approved`）、`ReportMember::handle(User $admin, User $member): void`（status reported・reported\_at・reported\_by、blocked\_emails に1行、開発者全員に MemberReported（会社名・申請日時・名前・メール）、Audit `member.reported`）、`ChangeMemberRole::handle(User $admin, User $member, UserRole $role)`、`SuspendMember` / `ResumeMember`（Audit `member.suspended`）、`RegenerateJoinCode::handle(Company $c): string`。`UserPolicy::manage(User $admin, User $member): bool`（admin で同じ会社で本人以外）
 - ルート：`GET /settings/members`、`POST /settings/members/{user}/approve|report|suspend|resume`（approve は `role` を受け取る。送られなければ sales）、`PUT /settings/members/{user}`（role・takken\_number）、`POST /settings/join-code`
 
@@ -519,6 +532,7 @@ class RegisterCompanyTest extends TestCase
 
 **Interfaces:**
 
+- ルートは `routes/web.php` の会社の画面のグループ（`['auth','verified','can-use-app','company-member']`）に書く。URL が `settings/…` でも、`routes/settings.php`（自分の設定）には書かない（Task 8。`RouteProtectionTest` が確かめる）
 - ルート（admin だけ）：`GET|PUT /settings/company`、`GET|PUT /settings/rules`、`POST /settings/rules/example`（例の計算を返す。Task 24 の後でつなぐ）
 - Produces: 設定の枠 `settings/layout`（5つのタブ。03 の 14章）
 

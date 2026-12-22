@@ -43,7 +43,9 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'quote' => ['message' => trim($message), 'author' => trim($author)],
             'auth' => [
-                'user' => $request->user(),
+                // 全部の画面でブラウザに届くので、画面で使う列だけを書く。User を丸ごと渡すと、can-use-app が読みこんだ
+                // 会社（会社コードなど）まで届いてしまう。列を足すときは、resources/js/types/index.ts の User も直す
+                'user' => $request->user()?->only(['id', 'name', 'email', 'email_verified_at']),
             ],
         ]);
     }
