@@ -38,4 +38,6 @@ export interface User {
     avatar?: string;
     email_verified_at: string | null;
     role: UserRole | null; // 開発者は null
+    // role と is_developer で分けてよいのは、メニューなどの見た目だけ（ブラウザの値は書きかえられる。守るのは Laravel）
+    is_developer: boolean;
 }
