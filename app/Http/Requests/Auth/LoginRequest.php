@@ -36,9 +36,9 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * 次の3つを確かめて、全部合っていればログインさせる。
-     * 1. メールアドレスとパスワード
-     * 2. 入口：開発者は /developer/login だけ（$asDeveloper が true）、それ以外の人は /login だけ
+     * 次の3つを上から順に確かめて、全部合っていればログインさせる。
+     * 1. その入口を使う人か：メールアドレスが合い、/developer/login（$asDeveloper が true）なら開発者、/login なら開発者でない人
+     * 2. パスワード
      * 3. 本人の状態：停止・却下・報告された人は入れない
      *
      * @throws ValidationException

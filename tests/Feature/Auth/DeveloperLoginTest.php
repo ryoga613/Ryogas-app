@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Enums\CompanyStatus;
 use App\Enums\UserStatus;
 use App\Http\Middleware\EnsureUserCanUseApp;
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -89,13 +91,57 @@ class DeveloperLoginTest extends TestCase
     // 開発者は active だけ。開発者に会社はないので、「会社の管理者に連絡」は出さない
     public function test_only_active_developers_can_log_in(): void
     {
-        foreach ([UserStatus::Pending, UserStatus::Suspended] as $status) {
+        foreach ([UserStatus::Pending, UserStatus::Suspended, UserStatus::Rejected, UserStatus::Reported] as $status) {
             $developer = User::factory()->developer()->create(['status' => $status]);
 
             $this->login('/developer/login', $developer)
                 ->assertSessionHasErrors(['email' => EnsureUserCanUseApp::DEVELOPER_UNUSABLE_MESSAGE]);
             $this->assertGuest();
         }
+    }
+
+    // 使っている途中で止められた開発者は、開発者用のログイン画面で理由を見る
+    public function test_suspended_developer_sees_reason_on_developer_login(): void
+    {
+        $this->actingAs(User::factory()->developer()->suspended()->state(['company_id' => null])->create())
+            ->followingRedirects()->get('/developer/companies')
+            ->assertInertia(fn (Assert $page) => $page->component('developer/login')
+                ->where('accountError', EnsureUserCanUseApp::DEVELOPER_UNUSABLE_MESSAGE));
+        $this->assertGuest();
+    }
+
+    // 会社が停止中の人も、「利用を停止しています」の画面を見るためにログインできる
+    public function test_user_of_suspended_company_can_log_in(): void
+    {
+        $company = Company::factory()->create(['status' => CompanyStatus::Suspended]);
+        $user = User::factory()->active()->create(['company_id' => $company->id]);
+
+        $this->login('/login', $user)->assertSessionHasNoErrors();
+        $this->assertAuthenticatedAs($user);
+        $this->get('/dashboard')->assertRedirect(route('pending', absolute: false));
+    }
+
+    // 会社の人が開発者の画面を開こうとしたあとにログインしても、403 ではなく会社の画面へ進む。
+    // それ以外の「開こうとした画面」には、今までどおり進む
+    public function test_company_user_is_not_sent_to_developer_page_after_login(): void
+    {
+        $user = User::factory()->active()->create();
+
+        foreach (['/developer/companies', '/developer/blocked-emails?page=2'] as $url) {
+            $this->get($url);
+            $this->login('/login', $user)->assertRedirect(route('dashboard', absolute: false));
+            $this->post('/logout');
+        }
+
+        $this->get('/settings/profile');
+        $this->login('/login', $user)->assertRedirect(route('profile.edit', absolute: false));
+    }
+
+    // 失敗の返事をそろえる時間は、パスワードの照合（0.2秒ほど）より長くする。
+    // 短いと、返事の速さの差から、開発者かどうかを当てられるため
+    public function test_failed_login_time_is_longer_than_password_check(): void
+    {
+        $this->assertGreaterThanOrEqual(500000, config('auth.timebox_duration'));
     }
 
     // 失敗の回数は、2つの入口で合わせて数える（別々だと、試せる回数が2倍になる）
@@ -121,6 +167,15 @@ class DeveloperLoginTest extends TestCase
         $this->post('/developer/login', ['email' => $developer->email, 'password' => 'password', 'remember' => true])
             ->assertCookieMissing(auth()->guard('web')->getRecallerName());
         $this->assertAuthenticatedAs($developer);
+    }
+
+    // 会社の人は「ログインしたままにする」を使える
+    public function test_company_user_can_be_remembered(): void
+    {
+        $user = User::factory()->active()->create();
+
+        $this->post('/login', ['email' => $user->email, 'password' => 'password', 'remember' => true])
+            ->assertCookie(auth()->guard('web')->getRecallerName());
     }
 
     // ログインせずに開発者の画面を開くと開発者用のログインへ移り、ログインしたら開こうとした画面へ進む

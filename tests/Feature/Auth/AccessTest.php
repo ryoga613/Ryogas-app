@@ -182,11 +182,11 @@ class AccessTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->component('developer/companies', false));
         $this->post('/logout');
 
-        // 営業が開発者の画面を開こうとしてログインした → 403
+        // 営業が開発者の画面を開こうとしてログインした → 会社の画面。開発者の画面は、もう一度開いても 403
         $sales = User::factory()->active()->create();
         $this->get('/developer/companies')->assertRedirect(route('developer.login', absolute: false));
         $this->post('/login', ['email' => $sales->email, 'password' => 'password'])
-            ->assertRedirect(route('developer.companies', absolute: false));
+            ->assertRedirect(route('dashboard', absolute: false));
         $this->get('/developer/companies')->assertForbidden();
     }
 

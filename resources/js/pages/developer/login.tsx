@@ -1,6 +1,6 @@
 import { Head, useForm } from '@inertiajs/react';
 import { LoaderCircle } from 'lucide-react';
-import { FormEventHandler } from 'react';
+import { FormEventHandler, useRef } from 'react';
 
 import InputError from '@/components/input-error';
 import TextLink from '@/components/text-link';
@@ -19,25 +19,28 @@ interface DeveloperLoginProps {
 // 開発者用のログイン。全部の会社が見える人なので、「ログインしたままにする」は置かない
 export default function DeveloperLogin({ status, accountError }: DeveloperLoginProps) {
     const { data, setData, post, processing, errors, reset } = useForm({ email: '', password: '' });
+    const passwordRef = useRef<HTMLInputElement>(null);
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
         post(route('developer.login'), {
             onFinish: () => reset('password'),
+            // 送信中はボタンが押せなくなり、キーボードの位置（フォーカス）が消えるので、打ち直す欄に戻す
+            onError: () => passwordRef.current?.focus(),
         });
     };
 
     return (
-        <AuthLayout title="開発者用ログイン" description="会社の方は、ふつうのログイン画面を使ってください">
+        <AuthLayout title="開発者用ログイン" description="会社の方は、ふつうのログイン画面へ">
             <Head title="開発者用ログイン" />
 
             {status && (
-                <p role="status" className="text-center text-sm font-medium text-green-600">
+                <p role="status" className="text-center text-sm font-medium text-green-600 dark:text-green-400">
                     {status}
                 </p>
             )}
             {accountError && (
-                <p role="alert" className="text-center text-sm font-medium text-red-600">
+                <p role="alert" className="text-center text-sm font-medium text-red-600 dark:text-red-400">
                     {accountError}
                 </p>
             )}
@@ -51,23 +54,28 @@ export default function DeveloperLogin({ status, accountError }: DeveloperLoginP
                         required
                         autoFocus
                         autoComplete="email"
+                        aria-invalid={errors.email ? true : undefined}
+                        aria-describedby={errors.email ? 'email-error' : undefined}
                         value={data.email}
                         onChange={(e) => setData('email', e.target.value)}
                     />
-                    <InputError message={errors.email} />
+                    <InputError id="email-error" role="alert" message={errors.email} />
                 </div>
 
                 <div className="grid gap-2">
                     <Label htmlFor="password">パスワード</Label>
                     <Input
                         id="password"
+                        ref={passwordRef}
                         type="password"
                         required
                         autoComplete="current-password"
+                        aria-invalid={errors.password ? true : undefined}
+                        aria-describedby={errors.password ? 'password-error' : undefined}
                         value={data.password}
                         onChange={(e) => setData('password', e.target.value)}
                     />
-                    <InputError message={errors.password} />
+                    <InputError id="password-error" role="alert" message={errors.password} />
                 </div>
 
                 <Button type="submit" className="w-full" disabled={processing}>

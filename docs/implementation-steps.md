@@ -394,6 +394,10 @@ class RegisterCompanyTest extends TestCase
 - 確認のダイアログは、Task 9 で作った `ConfirmDialog`（`open`、`onOpenChange`、`title`、`body`、`buttons`、`processing?`、`error?`。「キャンセル」はいつも出る）を使う
 - 色・文字・部品は 03 の 1章
 
+* 開発者用のログイン画面のレビューで見つかった、この Task で直すもの：
+  * ログアウトしたあとにブラウザの「戻る」を押すと、前の画面の中身がまた見える。Inertia の履歴の暗号化（`config/inertia.php` の `history.encrypt`）と、ログアウトのときの `Inertia::clearHistory()` で直せるか確かめる。お客さんの情報を入れる Task の前に必ず直す
+  * ログインしたあとに「戻る」でログイン画面へ戻ると、真っ白になることがある（コンソールに `scrollRegions` のエラー）
+  * `forgot-password.tsx` の戻るリンクが、開発者用の画面から来た人でも `/login` に行く
 * 開発者用のログイン画面（`pages/developer/login.tsx`）はもう作ってある。`login.tsx` の「ログインしたままにする」は、チェックの値がサーバーに送られておらず効いていないので、作り直すときに直す
 * [ ] **Step 1:** テスト：各画面が正しい Inertia コンポーネントを返す。存在しない URL で `errors/404`（`bootstrap/app.php` の例外処理で Inertia の画面を返す）
 * [ ] **Step 2:** FAIL → 画面を作る（03 の 2〜5章）→ PASS、`sail npm run build` が通る。Mailpit（http://localhost:8025）で確認メールが日本語で届くのを目で見る → コミット「ログインまわりの画面」
