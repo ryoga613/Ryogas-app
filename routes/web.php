@@ -4,6 +4,9 @@ use App\Http\Controllers\Developer\BlockedEmailController;
 use App\Http\Controllers\Developer\CompanyController;
 use App\Http\Controllers\PendingController;
 use App\Http\Controllers\ResendJoinRequestController;
+use App\Http\Controllers\Settings\JoinCodeController;
+use App\Http\Controllers\Settings\MemberController;
+use App\Models\User;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -22,6 +25,23 @@ Route::middleware(['auth', 'verified', 'can-use-app', 'company-member'])->group(
     Route::get('dashboard', function () {
         return Inertia::render('dashboard');
     })->name('dashboard');
+
+    // 会社の設定（管理者だけ）。だれが何をしてよいかは、can で app/Policies/UserPolicy.php に聞く
+    Route::get('settings/members', [MemberController::class, 'index'])->can('viewAny', User::class)->name('settings.members');
+    Route::post('settings/join-code', JoinCodeController::class)->can('viewAny', User::class)->name('settings.join-code');
+
+    Route::prefix('settings/members/{user}')
+        ->name('settings.members.')
+        // いない人の 404 を、ほかの会社の人の 404（UserPolicy）と同じ文にする。
+        // そのままだと文がちがい、ID を試した人に、その人がいるかどうかがわかってしまう
+        ->missing(fn () => abort(404, 'Not Found'))
+        ->group(function () {
+            Route::put('/', [MemberController::class, 'update'])->can('update', 'user')->name('update');
+            Route::post('approve', [MemberController::class, 'approve'])->can('manage', 'user')->name('approve');
+            Route::post('report', [MemberController::class, 'report'])->can('manage', 'user')->name('report');
+            Route::post('suspend', [MemberController::class, 'suspend'])->can('manage', 'user')->name('suspend');
+            Route::post('resume', [MemberController::class, 'resume'])->can('manage', 'user')->name('resume');
+        });
 });
 
 // 開発者の画面（全部の会社が見える）。developer：開発者でなければ 403。

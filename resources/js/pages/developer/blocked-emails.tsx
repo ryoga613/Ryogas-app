@@ -1,5 +1,6 @@
 import ConfirmActionButton from '@/components/app/confirm-action-button';
-import DeveloperLayout, { type DeveloperMessage } from '@/layouts/developer-layout';
+import { type ResultMessageContent } from '@/components/app/result-message';
+import DeveloperLayout from '@/layouts/developer-layout';
 
 interface BlockedEmailRow {
     id: string;
@@ -15,7 +16,7 @@ interface BlockedEmailsProps {
     status: string | null;
 }
 
-const messages: Record<string, DeveloperMessage> = {
+const messages: Record<string, ResultMessageContent> = {
     'email-unblocked': { text: '解除しました。このメールアドレスで、また登録できます。', isError: false },
     'email-already-unblocked': { text: 'このメールアドレスは、もう解除されています。', isError: true },
 };

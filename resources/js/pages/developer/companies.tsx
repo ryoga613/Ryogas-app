@@ -1,9 +1,10 @@
 import { router, usePage } from '@inertiajs/react';
 
 import ConfirmActionButton from '@/components/app/confirm-action-button';
+import { type ResultMessageContent } from '@/components/app/result-message';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import DeveloperLayout, { type DeveloperMessage } from '@/layouts/developer-layout';
+import DeveloperLayout from '@/layouts/developer-layout';
 
 type CompanyStatus = 'pending' | 'active' | 'suspended';
 
@@ -28,7 +29,7 @@ interface CompaniesProps {
     status: string | null;
 }
 
-const messages: Record<string, DeveloperMessage> = {
+const messages: Record<string, ResultMessageContent> = {
     'company-approved': { text: '承認しました。管理者に、会社コード入りのメールを送りました。', isError: false },
     'company-approved-mail-failed': {
         text: '承認しましたが、管理者へのメールを送れませんでした。会社はもう使えるので、ログインできることを管理者に伝えてください。',

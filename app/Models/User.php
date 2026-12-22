@@ -50,6 +50,7 @@ class User extends Authenticatable implements MustVerifyEmail
      * @var array<string, mixed>
      */
     protected $attributes = [
+        'role' => null,
         'status' => 'pending',
         'is_developer' => false,
     ];

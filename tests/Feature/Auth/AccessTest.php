@@ -226,7 +226,7 @@ class AccessTest extends TestCase
             $this->actingAs($user)->get($url)->assertOk()->assertInertia(function (Assert $page) use ($url, $user) {
                 $sent = $page->toArray()['props']['auth']['user'];
 
-                $this->assertSame(['id', 'name', 'email', 'email_verified_at'], array_keys($sent), $url);
+                $this->assertSame(['id', 'name', 'email', 'email_verified_at', 'role'], array_keys($sent), $url);
                 $this->assertSame($user->name, $sent['name'], $url);
             });
         }
