@@ -47,7 +47,7 @@ class SeederTest extends TestCase
         $this->assertTrue($tanaka->openTodos()->where('due_date', '<', today())->exists());
     }
 
-    // 使える人・使えない人が、それぞれの状態で入っている。開発者は1人だけ
+    // 使える人・使えない人が、それぞれの状態で入っている。開発者は入れない
     public function test_seeds_users_in_each_state(): void
     {
         $this->seed();
@@ -57,12 +57,8 @@ class SeederTest extends TestCase
         // 伊藤さんは active だが、会社（C不動産）が承認待ちなので使えない
         $this->assertFalse(User::query()->where('email', 'ito@c.test')->sole()->canUseApp());
 
-        // 開発者は会社にも役割にも入らず、使える状態で入っている
-        $developer = User::query()->where('is_developer', true)->sole();
-        $this->assertSame('nakano@dev.test', $developer->email);
-        $this->assertNull($developer->company_id);
-        $this->assertNull($developer->role);
-        $this->assertTrue($developer->canUseApp());
+        // 全部の会社が見える開発者は、デモデータに入れない（要るときは user:make-developer で作る）
+        $this->assertFalse(User::query()->where('is_developer', true)->exists());
     }
 
     // 画面を確かめるのに要る「使えない人」が、種類ごとに入っている
@@ -107,7 +103,7 @@ class SeederTest extends TestCase
     {
         $this->seed();
 
-        $this->assertSame(15, User::query()->count());
+        $this->assertSame(14, User::query()->count());
         foreach (User::query()->get() as $user) {
             $this->assertTrue(Hash::check(DemoSeeder::PASSWORD, $user->password), $user->email);
         }
@@ -123,7 +119,7 @@ class SeederTest extends TestCase
 
         $this->seed(DemoUserSeeder::class);
 
-        $this->assertSame(15, User::query()->count());
+        $this->assertSame(14, User::query()->count());
         $this->assertSame(5, Company::query()->count());
         $this->assertSame(1, BlockedEmail::query()->count());
         $this->assertSame(UserStatus::Active, $ikeda->refresh()->status);

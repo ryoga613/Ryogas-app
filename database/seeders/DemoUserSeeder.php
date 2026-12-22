@@ -12,7 +12,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Seeder;
 
 /**
- * 画面を手で確かめるための、いろいろな状態の人（停止中・報告済み・メール未確認・開発者など）を足す。
+ * 画面を手で確かめるための、いろいろな状態の人（停止中・報告済み・メール未確認など）を足す。
  * ふつうは DemoSeeder から呼ばれる。もう DemoSeeder を流した DB には、これだけを流せばよい：
  *   sail artisan db:seed --class=DemoUserSeeder
  *
@@ -31,7 +31,6 @@ class DemoUserSeeder extends Seeder
         $this->addToCompanyA();
         $this->addSuspendedCompanyD();
         $this->addUnverifiedCompanyE();
-        $this->addDeveloper();
     }
 
     private function addToCompanyA(): void
@@ -75,25 +74,17 @@ class DemoUserSeeder extends Seeder
         $this->addUser($e, '岡田', 'okada@e.test', User::factory()->admin()->unverified());
     }
 
-    // 開発者。全部の会社が見えるので、手元（local）とテスト（testing）だけに入れる（run() のはじめで止めている）。
-    // 本番の開発者は、必ず user:make-developer で作る
-    private function addDeveloper(): void
-    {
-        $this->addUser(null, '中野', 'nakano@dev.test', User::factory()->developer());
-    }
-
     private function addCompany(string $name, CompanyFactory $factory): Company
     {
         return Company::query()->where('name', $name)->first()
             ?? $factory->create(['name' => $name]);
     }
 
-    // 開発者は会社に入らないので、$company は null
-    private function addUser(?Company $company, string $name, string $email, UserFactory $factory): User
+    private function addUser(Company $company, string $name, string $email, UserFactory $factory): User
     {
         return User::query()->where('email', $email)->first()
             ?? $factory->create([
-                'company_id' => $company?->id, 'name' => $name, 'email' => $email, 'password' => DemoSeeder::PASSWORD,
+                'company_id' => $company->id, 'name' => $name, 'email' => $email, 'password' => DemoSeeder::PASSWORD,
             ]);
     }
 }
