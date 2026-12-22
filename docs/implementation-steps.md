@@ -350,17 +350,20 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 9: 開発者用画面
 
-**Files:** `app/Actions/Company/{ApproveCompany,SuspendCompany,ResumeCompany}.php`、`app/Http/Controllers/Developer/{CompanyController,BlockedEmailController}.php`、`app/Console/Commands/MakeDeveloper.php`、`app/Notifications/CompanyApproved.php`、`resources/js/pages/developer/{companies,blocked-emails}.tsx`、Test: `tests/Feature/Developer/DeveloperTest.php`
+**Files:** `app/Actions/Company/{ApproveCompany,SuspendCompany,ResumeCompany,LockCompany}.php`、`app/Actions/Members/UnblockEmail.php`、`app/Http/Controllers/Developer/{CompanyController,BlockedEmailController}.php`、`app/Console/Commands/MakeDeveloper.php`、`app/Notifications/CompanyApproved.php`、`resources/js/pages/developer/{companies,blocked-emails}.tsx`、`resources/js/layouts/developer-layout.tsx`、`resources/js/components/app/{confirm-dialog,confirm-action-button}.tsx`、Test: `tests/Feature/Developer/{CompanyTest,BlockedEmailTest,MakeDeveloperTest,PermissionTest}.php`
 
 **Interfaces:**
 
-- Produces: `ApproveCompany::handle(Company $c, User $dev): void`（status active、approved\_at、最初の管理者の approved\_at も今、管理者全員に CompanyApproved（会社コード入り）、Audit `company.approved`）、`SuspendCompany` / `ResumeCompany`（同じ形、Audit `company.suspended`）、コマンド `user:make-developer {email} {name}`（パスワードを聞いて作る。`is_developer = true`・`status = active`・`role = null`・`company_id = null`・メール認証済みで作る。users.status の初期値は pending なので、active を必ず入れる。開発者は tinker などで手で作らず、必ずこのコマンドで作る）
+- Produces: `ApproveCompany::handle(Company $c, User $dev): bool`（メールを1人にでも送れたら true。送れなくても承認は残し、画面に知らせる。status active、approved\_at、最初の管理者の approved\_at も今、メール認証が済んだ管理者に CompanyApproved（会社コード入り）、Audit `company.approved`）、`SuspendCompany` / `ResumeCompany`（void。Audit `company.suspended`・`company.resumed`）、`UnblockEmail::handle(BlockedEmail $b, User $dev): void`（blocked\_emails の行と、同じメールアドレスの「報告された」人の users の行を消す。Audit `blocked_email.unblocked`・`member.deleted`）、コマンド `user:make-developer {email} {name}`（パスワードを聞いて作る。`is_developer = true`・`status = active`・`role = null`・`company_id = null`・メール認証済みで作る。users.status の初期値は pending なので、active を必ず入れる。開発者は tinker などで手で作らず、必ずこのコマンドで作る）
 - ルート：`GET /developer/companies`（`?status=`）、`POST /developer/companies/{company}/approve|suspend|resume`、`GET /developer/blocked-emails`、`DELETE /developer/blocked-emails/{blockedEmail}`
-- `{company}`・`{blockedEmail}` のように URL にモデルが入るルートの注意（Task 8 のレビューより）：URL のモデルを DB から読む `SubstituteBindings` は、そのままだと `developer` などより先に動く。開発者でない人が `/developer/companies/{company}/approve` を試すと、「ある ID は 403・ない ID は 404」の差で、その ID の会社があるかがわかる。`bootstrap/app.php` の `$middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: …)` で、`EnsureEmailIsVerified`・`EnsureUserCanUseApp`・`EnsureCompanyMember`・`EnsureDeveloper` を先に動かす（呼んだ順に `SubstituteBindings` のすぐ前へ入るので、この4つをこの順で呼ぶ）。`Authenticate` は足さない（Laravel の一覧にもう入っていて、足すと回数の制限（throttle）よりあとに動くため）。テストで、開発者でない人には、ある ID もない ID も同じ 403 になることを確かめる
-- 画面に渡すのは会社名・宅建業の免許番号・状態・登録日・管理者の名前とメール・社員数だけ（案件などは渡さない）
+- `{company}`・`{blockedEmail}` のように URL にモデルが入るルートの注意（Task 8 のレビューより）：URL のモデルを DB から読む `SubstituteBindings` は、そのままだと `developer` などより先に動く。開発者でない人が `/developer/companies/{company}/approve` を試すと、「ある ID は 403・ない ID は 404」の差で、その ID の会社があるかがわかる。`bootstrap/app.php` の `$middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: …)` で、`EnsureEmailIsVerified`・`EnsureUserCanUseApp`・`EnsureCompanyMember`・`EnsureDeveloper` を先に動かす（呼んだ順に `SubstituteBindings` のすぐ前へ入るので、この順で呼ぶ）。さらに `HandleInertiaRequests` を、ログインの確認（`AuthenticatesRequests`）より前に入れる。DELETE などのあとの移動を 302 から 303 に直す係で、門番の外側にいないと、門番が返す移動を直せず、ブラウザが移動先にも DELETE を送ってしまうため。`Authenticate` は足さない（Laravel の一覧にもう入っていて、足すと回数の制限（throttle）よりあとに動くため）。テストで、開発者でない人には、ある ID もない ID も同じ 403 になることを確かめる
+- 状態を変える3つは、`LockCompany::in` で会社の行をロックしてから、今の状態を確かめる（同時に2回押されても1回だけ）。ちがう状態なら `ValidationException`（JSON なら 422、画面からなら、もとの画面にエラーの文）
+- 管理者のメール認証が済んでいない会社は承認できない（打ちまちがえたアドレスの他人に、会社コードを送らないため）。画面には「メール未確認」と出し、ボタンを押せなくする
+- 解除で users の行も消すのは、残すと「すでに登録されています」で止まり、登録し直せないため。もう解除されていたら（ない ID）、404 の画面ではなく一覧に戻して「もう解除されています」と出す
+- 画面に渡すのは会社名・宅建業の免許番号・状態・登録日・管理者の名前とメール（認証済みかも）・社員数（却下・報告された人は数えない）だけ（会社コードや案件などは渡さない）
 
-* [ ] **Step 1:** テスト：`user:make-developer` で作った開発者は active で、会社が登録されると CompanyRegistered が届く。承認で active になり CompanyApproved が届く。pending でない会社の承認は 422。停止・再開。解除で blocked\_emails の行が消え、そのメールアドレスで登録できる。props に案件の数などが入っていない
-* [ ] **Step 2:** FAIL → 作る（03 の 15章）→ PASS → コミット「開発者用画面」
+* [x] **Step 1:** テスト：`user:make-developer` で作った開発者は active で、会社が登録されると CompanyRegistered が届く。承認で active になり CompanyApproved が届く。pending でない会社・管理者のメール認証が済んでいない会社の承認は 422。停止・再開。解除で blocked\_emails の行が消え、そのメールアドレスで登録できる。props に案件の数などが入っていない
+* [x] **Step 2:** FAIL → 作る（03 の 15章）→ PASS → コミット「開発者用画面」
 
 ### Task 10: 社員の承認・報告・権限・停止、会社コードの作り直し
 
@@ -373,16 +376,17 @@ class RegisterCompanyTest extends TestCase
 - Produces: `ApproveMember::handle(User $admin, User $member, UserRole $role): void`（role は承認の画面で選ぶ。営業か管理者。メール認証していない人は承認できない（二重の守り。申請の知らせはメール認証のあとに届くので、ふつうは起きない）。active、approved\_at、MemberApproved、Audit `member.approved`）、`ReportMember::handle(User $admin, User $member): void`（status reported・reported\_at・reported\_by、blocked\_emails に1行、開発者全員に MemberReported（会社名・申請日時・名前・メール）、Audit `member.reported`）、`ChangeMemberRole::handle(User $admin, User $member, UserRole $role)`、`SuspendMember` / `ResumeMember`（Audit `member.suspended`）、`RegenerateJoinCode::handle(Company $c): string`。`UserPolicy::manage(User $admin, User $member): bool`（admin で同じ会社で本人以外）
 - ルート：`GET /settings/members`、`POST /settings/members/{user}/approve|report|suspend|resume`（approve は `role` を受け取る。送られなければ sales）、`PUT /settings/members/{user}`（role・takken\_number）、`POST /settings/join-code`
 
-* [ ] **Step 1:** テスト：上の動きそれぞれ。管理者として承認できる。role を送らなければ営業になる。role に sales・admin 以外は入れられない。メール認証していない人は承認できない（422）。承認・報告は pending の人だけ（ほかは 422）。自分自身の停止・権限変更は 403。営業が操作すると 403。ほかの会社の社員は 404。作り直した後、古いコードで参加できない
+* [ ] **Step 1:** テスト：上の動きそれぞれ。管理者として承認できる。role を送らなければ営業になる。role に sales・admin 以外は入れられない。メール認証していない人は承認できない（422）。承認・報告は pending の人だけ（ほかは 422。Task 9 の解除は、報告された人の行を消すので、使ったことのある人を報告できてはいけない）。自分自身の停止・権限変更は 403。営業が操作すると 403。ほかの会社の社員は 404。作り直した後、古いコードで参加できない
 * [ ] **Step 2:** FAIL → 作る → PASS → コミット「社員の承認と報告」
 
 ### Task 11: ログインまわりの画面と共通の枠
 
-**Files:** `resources/js/layouts/app-shell.tsx`、`resources/js/pages/auth/{login,register,verify-email,forgot-password,reset-password,pending}.tsx`、`resources/js/pages/settings/members.tsx`、`resources/js/components/app/{confirm-dialog,empty-state,toast}.tsx`、`resources/js/pages/errors/{403,404,500}.tsx`、`resources/css/app.css`、`app/Http/Middleware/HandleInertiaRequests.php`、Test: `tests/Feature/Auth/PagesTest.php`
+**Files:** `resources/js/layouts/app-shell.tsx`、`resources/js/pages/auth/{login,register,verify-email,forgot-password,reset-password,pending}.tsx`、`resources/js/pages/settings/members.tsx`、`resources/js/components/app/{empty-state,toast}.tsx`、`resources/js/pages/errors/{403,404,500}.tsx`、`resources/css/app.css`、`app/Http/Middleware/HandleInertiaRequests.php`、Test: `tests/Feature/Auth/PagesTest.php`
 
 **Interfaces:**
 
-- Produces: `AppShell`（`title`、`back?`、`actions?`。PC は左メニュー、スマホは下のタブ）、`ConfirmDialog`（`title`、`body`、`buttons`）、`EmptyState`（`message`、`action?`）、共有 props `auth.user`（id・name・role・is\_developer・company\_name）と `flash.success`
+- Produces: `AppShell`（`title`、`back?`、`actions?`。PC は左メニュー、スマホは下のタブ）、`EmptyState`（`message`、`action?`）、共有 props `auth.user`（id・name・role・is\_developer・company\_name）と `flash.success`
+- 確認のダイアログは、Task 9 で作った `ConfirmDialog`（`open`、`onOpenChange`、`title`、`body`、`buttons`、`processing?`、`error?`。「キャンセル」はいつも出る）を使う
 - 色・文字・部品は 03 の 1章
 
 * [ ] **Step 1:** テスト：各画面が正しい Inertia コンポーネントを返す。存在しない URL で `errors/404`（`bootstrap/app.php` の例外処理で Inertia の画面を返す）

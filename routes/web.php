@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Developer\BlockedEmailController;
+use App\Http\Controllers\Developer\CompanyController;
 use App\Http\Controllers\PendingController;
 use App\Http\Controllers\ResendJoinRequestController;
 use Illuminate\Support\Facades\Route;
@@ -23,14 +25,21 @@ Route::middleware(['auth', 'verified', 'can-use-app', 'company-member'])->group(
 });
 
 // 開発者の画面（全部の会社が見える）。developer：開発者でなければ 403。
-// 会社の一覧の中身は Task 9 で作る。今は、ログインした開発者の行き先として、仮の画面だけを置く
+// {company} などを DB から探すのは、門番のあと（bootstrap/app.php の prependToPriorityList）
 Route::middleware(['auth', 'verified', 'can-use-app', 'developer'])
     ->prefix('developer')
     ->name('developer.')
     ->group(function () {
-        Route::get('companies', function () {
-            return Inertia::render('developer/companies');
-        })->name('companies');
+        Route::get('companies', [CompanyController::class, 'index'])->name('companies');
+        Route::post('companies/{company}/approve', [CompanyController::class, 'approve'])->name('companies.approve');
+        Route::post('companies/{company}/suspend', [CompanyController::class, 'suspend'])->name('companies.suspend');
+        Route::post('companies/{company}/resume', [CompanyController::class, 'resume'])->name('companies.resume');
+
+        Route::get('blocked-emails', [BlockedEmailController::class, 'index'])->name('blocked-emails');
+        Route::delete('blocked-emails/{blockedEmail}', [BlockedEmailController::class, 'destroy'])
+            // ほかのタブや、ほかの開発者がもう解除していたとき。404 の画面ではなく、一覧に戻して知らせる
+            ->missing(fn () => redirect()->route('developer.blocked-emails')->with('status', 'email-already-unblocked'))
+            ->name('blocked-emails.destroy');
     });
 
 // 「承認を待っています」の画面。使えない人が来るところなので、can-use-app はつけない（つけると、ここにも入れなくなる）。

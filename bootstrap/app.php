@@ -4,10 +4,13 @@ use App\Http\Middleware\EnsureCompanyMember;
 use App\Http\Middleware\EnsureDeveloper;
 use App\Http\Middleware\EnsureUserCanUseApp;
 use App\Http\Middleware\HandleInertiaRequests;
+use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -27,6 +30,24 @@ return Application::configure(basePath: dirname(__DIR__))
             'company-member' => EnsureCompanyMember::class,
             'developer' => EnsureDeveloper::class,
         ]);
+
+        // URL の {company} などを DB から探すのは SubstituteBindings。そのままだと、下の門番より先に動き、
+        // 開発者でない人にも「ある ID は 403・ない ID は 404」と、会社があるかどうかがわかってしまう。
+        // そこで、門番を SubstituteBindings より先に動かす（書いた順に、SubstituteBindings のすぐ前へ並ぶ）。
+        // ログインを確かめる Authenticate は Laravel の並びにもう入っているので、足さない
+        foreach ([
+            EnsureEmailIsVerified::class,
+            EnsureUserCanUseApp::class,
+            EnsureCompanyMember::class,
+            EnsureDeveloper::class,
+        ] as $first) {
+            $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: $first);
+        }
+
+        // HandleInertiaRequests は、ログインの確認も含めて、全部の門番より前に置く。
+        // DELETE などのあとの移動を 302 から 303（GET で開き直す）に直す係で、門番の外側にいないと、
+        // 門番が返す移動（ログイン画面へ、など）を直せず、ブラウザが移動先にも DELETE を送ってしまうため
+        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: HandleInertiaRequests::class);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

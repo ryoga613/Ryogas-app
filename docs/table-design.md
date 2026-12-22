@@ -100,6 +100,7 @@ Laravel の users に足す。
 
 - ログインして使えるのは status が active で、会社が active の人（開発者は会社なしで active）
 - 辞めた人は消さずに suspended にする。履歴などに名前が残る
+- 例外は「報告された」人で、開発者がメールアドレスの止めを解除したときに消す（承認前の人なので、履歴などはない）
 - 消えたとき：会社を消すことはない（停止だけ）
 
 ### blocked\_emails
@@ -114,7 +115,7 @@ Laravel の users に足す。
 | reported\_by | FK users | 可 | 報告した管理者 | 渡辺 |
 | created\_at / updated\_at | timestamp |  | 報告された日時 |  |
 
-会員登録（会社の登録・会社コードで参加）のとき、メールアドレスを小文字にして照らし合わせ、あれば「このメールアドレスは登録できません」で止める。開発者が「解除」すると行を消す。
+会員登録（会社の登録・会社コードで参加）のとき、メールアドレスを小文字にして照らし合わせ、あれば「このメールアドレスは登録できません」で止める。開発者が「解除」すると行を消す。同じメールアドレスの「報告された」人の users の行も消す（残すと、登録し直せないため）。
 
 ## 3. 案件まわり
 
@@ -469,7 +470,7 @@ code の値と順番：prorated\_rent（日割り家賃）・prorated\_common\_f
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
 | id | bigint |  |  | 1 |
-| company\_id | FK companies | 可 | どの会社の操作か（開発者の操作は null） | 01jfq8z3k7… |
+| company\_id | FK companies | 可 | どの会社の操作か（開発者が会社を承認したときなどは、その会社） | 01jfq8z3k7… |
 | user\_id | FK users（null にする） | 可 | だれが（フォーム送信は null） | 渡辺 |
 | action | string |  | 何をしたか（下の表） | case.viewed |
 | subject\_type | string |  | 対象の種類 | customer\_case |
@@ -477,7 +478,7 @@ code の値と順番：prorated\_rent（日割り家賃）・prorated\_common\_f
 | ip\_address | string(45) | 可 | IP アドレス |  |
 | created\_at | timestamp |  | 日時 |  |
 
-action の値：case.viewed・case.created・case.updated・case.status\_changed・case.deleted・case.purged・application.created・application.viewed・application.pdf\_exported・application.form\_submitted・application.status\_changed・company.approved・company.suspended・member.approved・member.reported・member.suspended。
+action の値：case.viewed・case.created・case.updated・case.status\_changed・case.deleted・case.purged・application.created・application.viewed・application.pdf\_exported・application.form\_submitted・application.status\_changed・company.approved・company.suspended・company.resumed・blocked\_email.unblocked・member.approved・member.reported・member.suspended・member.deleted。
 
 インデックス：(company\_id, created\_at)、(subject\_type, subject\_id)。
 

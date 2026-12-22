@@ -11,7 +11,7 @@ return new class extends Migration
     {
         Schema::create('audit_logs', function (Blueprint $table) {
             $table->id();
-            $table->foreignUlid('company_id')->nullable()->constrained()->restrictOnDelete(); // 開発者の操作は null
+            $table->foreignUlid('company_id')->nullable()->constrained()->restrictOnDelete(); // どの会社の操作か（開発者が会社を承認したときなどは、その会社）
             $table->foreignUlid('user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('action'); // case.viewed など
             $table->string('subject_type');
