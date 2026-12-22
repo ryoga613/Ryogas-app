@@ -35,13 +35,9 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        // ログインしたあとの行き先：開発者は開発者の画面、それ以外は会社の画面。
-        // 使えない人もいったんここへ移り、その画面の入口（can-use-app）で、承認待ちの画面へ移すかログアウトさせる
-        $home = $request->user()?->is_developer
-            ? route('developer.companies', absolute: false)
-            : route('dashboard', absolute: false);
-
-        return redirect()->intended($home);
+        // 開発者はここからは入れない（Developer\LoginController）ので、行き先は会社の画面だけ。
+        // 承認待ちの人もいったんここへ移り、その画面の入口（can-use-app）で、承認待ちの画面へ移る
+        return redirect()->intended(route('dashboard', absolute: false));
     }
 
     /**
@@ -49,11 +45,14 @@ class AuthenticatedSessionController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
+        // 開発者は、もう一度入れる開発者用のログイン画面へ。だれかは、ログアウトの前に見る
+        $next = $request->user()?->is_developer ? route('developer.login', absolute: false) : '/';
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        return redirect($next);
     }
 }

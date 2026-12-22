@@ -28,7 +28,7 @@ class MakeDeveloperTest extends TestCase
         $this->assertNull($developer->role);
         $this->assertNull($developer->company_id);
 
-        $this->post('/login', ['email' => 'tanaka@dev.test', 'password' => 'password'])
+        $this->post('/developer/login', ['email' => 'tanaka@dev.test', 'password' => 'password'])
             ->assertRedirect(route('developer.companies', absolute: false));
         $this->get('/developer/companies')->assertOk();
         $this->post('/logout');

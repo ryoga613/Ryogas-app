@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Http\Middleware\EnsureUserCanUseApp;
+use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -34,19 +36,37 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * Attempt to authenticate the request's credentials.
+     * 次の3つを確かめて、全部合っていればログインさせる。
+     * 1. メールアドレスとパスワード
+     * 2. 入口：開発者は /developer/login だけ（$asDeveloper が true）、それ以外の人は /login だけ
+     * 3. 本人の状態：停止・却下・報告された人は入れない
      *
      * @throws ValidationException
      */
-    public function authenticate(): void
+    public function authenticate(bool $asDeveloper = false): void
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        // 入口がちがう人は、パスワードちがいと同じ扱いにする（その人が開発者かどうかを教えないため）
+        $credentials = [...$this->only('email', 'password'), 'is_developer' => $asDeveloper];
+        // 開発者は全部の会社が見えるので、「ログインしたままにする」は使わせない
+        $remember = ! $asDeveloper && $this->boolean('remember');
+        $isUnusable = false;
+
+        // attemptWhen：パスワードが合ったあとに、2つめの関数で、ログインさせてよいかを決められる。
+        // パスワードが合った人にだけ、止められていることを伝えるため、パスワードのあとに見る
+        $loggedIn = Auth::attemptWhen($credentials, function (User $user) use (&$isUnusable): bool {
+            $isUnusable = ! $user->canLogIn();
+
+            return ! $isUnusable;
+        }, $remember);
+
+        if (! $loggedIn) {
+            // 失敗の回数は、2つの入口で合わせて数える（throttleKey は入口で変わらない）
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
-                'email' => __('auth.failed'),
+                'email' => $isUnusable ? EnsureUserCanUseApp::unusableMessage($asDeveloper) : __('auth.failed'),
             ]);
         }
 

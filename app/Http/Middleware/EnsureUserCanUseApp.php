@@ -21,6 +21,15 @@ class EnsureUserCanUseApp
 {
     public const UNUSABLE_MESSAGE = 'このアカウントは使えません。会社の管理者に連絡してください。';
 
+    // 開発者は会社に入っていないので、「会社の管理者に」は出さない
+    public const DEVELOPER_UNUSABLE_MESSAGE = 'このアカウントは使えません。';
+
+    // ログインのとき（LoginRequest）も、同じ文を出す
+    public static function unusableMessage(bool $isDeveloper): string
+    {
+        return $isDeveloper ? self::DEVELOPER_UNUSABLE_MESSAGE : self::UNUSABLE_MESSAGE;
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
@@ -33,6 +42,10 @@ class EnsureUserCanUseApp
             return redirect()->route('pending');
         }
 
+        // どのログイン画面へ移すかは、ログアウトの前に決める（ルートに auth がついているので、$user はいつもいる）
+        $loginRoute = $user instanceof User ? $user->loginRouteName() : 'login';
+        $message = self::unusableMessage($user instanceof User && $user->is_developer);
+
         // 待っても使えない人：ログアウトの画面（AuthenticatedSessionController::destroy）と同じ3つで、
         // ログインの印（セッション）を消して作り直す。消したあとの新しいセッションに、理由の文を入れる。
         // 理由は account_error という名前で渡し、ログイン画面が props で受け取って赤い文字で出す。
@@ -43,6 +56,6 @@ class EnsureUserCanUseApp
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login')->with('account_error', self::UNUSABLE_MESSAGE);
+        return redirect()->route($loginRoute)->with('account_error', $message);
     }
 }

@@ -128,6 +128,19 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->is_developer || $this->company?->status === CompanyStatus::Active;
     }
 
+    // ログインさせてよいか：今使える人と、待てば使える人（/pending の画面を見るため）。
+    // 停止・却下・報告された人と、active でない開発者は入れない
+    public function canLogIn(): bool
+    {
+        return $this->canUseApp() || $this->pendingReason() !== null;
+    }
+
+    // この人が使うログイン画面のルート名
+    public function loginRouteName(): string
+    {
+        return $this->is_developer ? 'developer.login' : 'login';
+    }
+
     /**
      * 使えない理由が「待てば使えるようになる（承認待ち・会社の停止）」ものなら、その種類を返す。
      * 「承認を待っています」の画面（/pending）に、どの文を出すかと、参加の申請を送ってよいかに使う。

@@ -325,7 +325,7 @@ class RegisterCompanyTest extends TestCase
 **Interfaces:**
 
 - Produces: ミドルウェア3つ。画面を開くたびに、上から順にふるいにかける
-  - `can-use-app`（本人と会社の状態）：待てば使える人（承認待ち・会社の承認待ち・会社の停止）は `/pending` へ。待っても使えない人（本人が停止・却下・報告、pending・停止の開発者）はログアウトさせて `/login` に「このアカウントは使えません。会社の管理者に連絡してください。」（セッションの `account_error` で渡し、ログイン画面が props の `accountError` で受けて赤い文字で出す。入力エラーにしないのは、ログイン画面の `useForm` が、ほかの画面から移ってきたときのエラーを見ないため）
+  - `can-use-app`（本人と会社の状態）：待てば使える人（承認待ち・会社の承認待ち・会社の停止）は `/pending` へ。待っても使えない人（本人が停止・却下・報告、pending・停止の開発者）はログアウトさせて `/login` に「このアカウントは使えません。会社の管理者に連絡してください。」（開発者は `/developer/login` に「このアカウントは使えません。」）（セッションの `account_error` で渡し、ログイン画面が props の `accountError` で受けて赤い文字で出す。入力エラーにしないのは、ログイン画面の `useForm` が、ほかの画面から移ってきたときのエラーを見ないため）
   - `company-member`（会社の画面か）：開発者は `/developer/companies` へ移す。設定の画面にはつけない（開発者も自分の設定は変える）
   - `developer`（開発者の画面か）：開発者でなければ 403。「開発者なら通す」と書く（許可リスト）
 - ルートのグループ
@@ -333,14 +333,15 @@ class RegisterCompanyTest extends TestCase
   - 開発者の画面（`/developer/*`）：`['auth','verified','can-use-app','developer']`。`GET /developer/companies` は仮の画面で、中身は Task 9
   - 自分の設定の画面（プロフィール・パスワード・見た目）：`['auth','can-use-app']`。**会社の設定（Task 10 の社員・会社コード、Task 21〜23 の会社情報・計算ルール・費用・管理会社）は、URL が `settings/…` でも会社の画面のグループに書く**（開発者は会社を持たず、会社の設定を開いても使うものがないため）。verified をつけないのは、使える人がメールアドレスを変えて、まだ確かめていない間も直せるようにするため（承認待ちの社員は can-use-app で /pending へ移るので来ない。打ちまちがえたら参加し直してもらう）
   - `RouteProtectionTest` が全部のルートを見て、許可リスト（ログイン前・ログアウト・メール認証・/pending など）以外に守りのミドルウェアがついているかを確かめる
-- ログイン後の行き先（`AuthenticatedSessionController::store`。このアプリは Fortify を使っていない）：開発者 → `/developer/companies`、それ以外 → `/dashboard`（`/` へは Task 20 でホームを作るときに切りかえる）
+- ログインの入口は2つ（このアプリは Fortify を使っていない）。開発者は `/developer/login`（`Developer\LoginController`）だけ、それ以外の人は `/login`（`AuthenticatedSessionController`）だけから入れる。`LoginRequest::authenticate` が、開発者かどうかと `User::canLogIn()`（利用中か承認待ち）を確かめる
+- ログイン後の行き先：開発者 → `/developer/companies`、それ以外 → `/dashboard`（`/` へは Task 20 でホームを作るときに切りかえる）
 - `/pending` に「お問い合わせ：（アドレス）」を出す。アドレスは `config('app.contact_email')`（`.env` の `CONTACT_EMAIL`）。空ならその行は出さない
 - Task 7 で先に作ったもの：`EnsureUserCanUseApp`、`GET /pending`（`auth`・`verified`）、`POST /pending/join-request`、`User::pendingReason()`（`company_suspended` → `member_pending` → `company_pending` の順に見る）
 
 | ログインした人が会社の画面（`/dashboard`）を開く | 結果 |
 | --- | --- |
 | メール認証がまだ | 確認メールの画面へ |
-| 本人が rejected・reported・suspended（開発者の pending・suspended も） | ログアウトして `/login`、「このアカウントは使えません。会社の管理者に連絡してください。」 |
+| 本人が rejected・reported・suspended（開発者の pending・suspended も） | ログアウトして `/login`、「このアカウントは使えません。会社の管理者に連絡してください。」（開発者は `/developer/login`、「このアカウントは使えません。」） |
 | 会社が pending・suspended、または本人が pending | `/pending` へ（画面の文は 03 の 5章の表） |
 | 開発者 | `/developer/companies` へ |
 | どちらも active | 開ける |
@@ -393,6 +394,7 @@ class RegisterCompanyTest extends TestCase
 - 確認のダイアログは、Task 9 で作った `ConfirmDialog`（`open`、`onOpenChange`、`title`、`body`、`buttons`、`processing?`、`error?`。「キャンセル」はいつも出る）を使う
 - 色・文字・部品は 03 の 1章
 
+* 開発者用のログイン画面（`pages/developer/login.tsx`）はもう作ってある。`login.tsx` の「ログインしたままにする」は、チェックの値がサーバーに送られておらず効いていないので、作り直すときに直す
 * [ ] **Step 1:** テスト：各画面が正しい Inertia コンポーネントを返す。存在しない URL で `errors/404`（`bootstrap/app.php` の例外処理で Inertia の画面を返す）
 * [ ] **Step 2:** FAIL → 画面を作る（03 の 2〜5章）→ PASS、`sail npm run build` が通る。Mailpit（http://localhost:8025）で確認メールが日本語で届くのを目で見る → コミット「ログインまわりの画面」
 
