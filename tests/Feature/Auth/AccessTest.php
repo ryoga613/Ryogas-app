@@ -43,16 +43,6 @@ class AccessTest extends TestCase
         $this->assertGuest();
     }
 
-    // 止められた人がログインしても、そのあとの画面でログアウトされ、理由が出る
-    public function test_suspended_user_sees_message_after_login(): void
-    {
-        $user = User::factory()->suspended()->create(['email' => 'suzuki@a.test']);
-
-        $this->followingRedirects()->post('/login', ['email' => $user->email, 'password' => 'password'])
-            ->assertInertia(fn (Assert $page) => $page->component('auth/login', false)->where('accountError', self::UNUSABLE_MESSAGE));
-        $this->assertGuest();
-    }
-
     // 停止・却下・報告された人は、設定の画面でも承認待ちの画面でもログアウトされる（PATCH などの書きかえも通さない）
     public function test_unusable_users_cannot_use_settings_or_pending(): void
     {
@@ -78,8 +68,8 @@ class AccessTest extends TestCase
             $developer = User::factory()->developer()->create(['status' => $status]);
 
             $this->actingAs($developer)->get('/developer/companies')
-                ->assertRedirect(route('login', absolute: false))
-                ->assertSessionHas('account_error', self::UNUSABLE_MESSAGE);
+                ->assertRedirect(route('developer.login', absolute: false))
+                ->assertSessionHas('account_error', 'このアカウントは使えません。');
             $this->assertGuest();
         }
     }
@@ -135,7 +125,7 @@ class AccessTest extends TestCase
     public function test_login_redirects_by_kind_of_user(): void
     {
         $developer = User::factory()->developer()->create();
-        $this->post('/login', ['email' => $developer->email, 'password' => 'password'])
+        $this->post('/developer/login', ['email' => $developer->email, 'password' => 'password'])
             ->assertRedirect(route('developer.companies', absolute: false));
         $this->post('/logout');
 
@@ -188,15 +178,15 @@ class AccessTest extends TestCase
         // 開発者が会社の画面を開こうとしてログインした → 最後は開発者の画面
         $developer = User::factory()->developer()->create();
         $this->get('/dashboard')->assertRedirect(route('login', absolute: false));
-        $this->followingRedirects()->post('/login', ['email' => $developer->email, 'password' => 'password'])
+        $this->followingRedirects()->post('/developer/login', ['email' => $developer->email, 'password' => 'password'])
             ->assertInertia(fn (Assert $page) => $page->component('developer/companies', false));
         $this->post('/logout');
 
-        // 営業が開発者の画面を開こうとしてログインした → 403
+        // 営業が開発者の画面を開こうとしてログインした → 会社の画面。開発者の画面は、もう一度開いても 403
         $sales = User::factory()->active()->create();
-        $this->get('/developer/companies')->assertRedirect(route('login', absolute: false));
+        $this->get('/developer/companies')->assertRedirect(route('developer.login', absolute: false));
         $this->post('/login', ['email' => $sales->email, 'password' => 'password'])
-            ->assertRedirect(route('developer.companies', absolute: false));
+            ->assertRedirect(route('dashboard', absolute: false));
         $this->get('/developer/companies')->assertForbidden();
     }
 

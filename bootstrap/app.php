@@ -10,6 +10,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -30,6 +31,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'company-member' => EnsureCompanyMember::class,
             'developer' => EnsureDeveloper::class,
         ]);
+
+        // ログインしていない人の行き先：開発者の画面を開こうとした人は開発者用のログイン、それ以外はふつうのログイン
+        $middleware->redirectGuestsTo(
+            fn (Request $request): string => $request->is('developer', 'developer/*') ? route('developer.login') : route('login')
+        );
 
         // URL の {company} などを DB から探すのは SubstituteBindings。そのままだと、下の門番より先に動き、
         // 開発者でない人にも「ある ID は 403・ない ID は 404」と、会社があるかどうかがわかってしまう。

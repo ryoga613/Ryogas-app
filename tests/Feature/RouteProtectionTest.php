@@ -25,6 +25,7 @@ class RouteProtectionTest extends TestCase
     private const PUBLIC = [
         'GET /', 'GET up',
         'GET login', 'POST login',
+        'GET developer/login', 'POST developer/login',
         'POST register/company', 'POST register/join',
         'GET forgot-password', 'POST forgot-password',
         'GET reset-password/{token}', 'POST reset-password',

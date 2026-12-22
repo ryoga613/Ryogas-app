@@ -70,4 +70,33 @@ class PasswordResetTest extends TestCase
             return true;
         });
     }
+
+    // 登録があってもなくても、同じ文を返す（文がちがうと、その人がいるかがわかってしまう）
+    public function test_invalid_token_and_unknown_email_get_the_same_error(): void
+    {
+        $user = User::factory()->create();
+
+        foreach ([$user->email, 'none@a.test'] as $email) {
+            $this->post('/reset-password', [
+                'token' => 'dummy', 'email' => $email,
+                'password' => 'new-password', 'password_confirmation' => 'new-password',
+            ])->assertSessionHasErrors([
+                'email' => '再設定のリンクが無効か、期限が切れています。もう一度、パスワードの再設定をやり直してください。',
+            ]);
+        }
+    }
+
+    // 機械で大量に調べたり、メールを送らせたりできないように、2つの送信を合わせて1分に6回まで。
+    // 会員登録の回数とは別に数える
+    public function test_password_reset_requests_are_limited(): void
+    {
+        foreach (range(1, 3) as $i) {
+            $this->post('/forgot-password', ['email' => "none{$i}@a.test"])->assertRedirect();
+            $this->post('/reset-password', ['token' => 'dummy', 'email' => "none{$i}@a.test"])->assertRedirect();
+        }
+
+        $this->post('/forgot-password', ['email' => 'none@a.test'])->assertTooManyRequests();
+        $this->post('/reset-password', ['token' => 'dummy', 'email' => 'none@a.test'])->assertTooManyRequests();
+        $this->post('/register/join', [])->assertRedirect();
+    }
 }

@@ -48,11 +48,11 @@ class PermissionTest extends TestCase
 
         // ログインが切れた人（別のタブでログアウトした、など）
         $this->delete("/developer/blocked-emails/{$blocked->id}", [], ['X-Inertia' => 'true'])
-            ->assertStatus(303)->assertRedirect(route('login', absolute: false));
+            ->assertStatus(303)->assertRedirect(route('developer.login', absolute: false));
 
         $this->actingAs(User::factory()->developer()->suspended()->state(['company_id' => null])->create())
             ->delete("/developer/blocked-emails/{$blocked->id}", [], ['X-Inertia' => 'true'])
-            ->assertStatus(303)->assertRedirect(route('login', absolute: false));
+            ->assertStatus(303)->assertRedirect(route('developer.login', absolute: false));
 
         $this->actingAs(User::factory()->pending()->create())
             ->delete("/developer/blocked-emails/{$blocked->id}", [], ['X-Inertia' => 'true'])
@@ -70,6 +70,6 @@ class PermissionTest extends TestCase
         $this->actingAs(User::factory()->developer()->unverified()->create())->call($method, $url)
             ->assertRedirect(route('verification.notice', absolute: false));
         auth()->guard('web')->logout();
-        $this->call($method, $url)->assertRedirect(route('login', absolute: false));
+        $this->call($method, $url)->assertRedirect(route('developer.login', absolute: false));
     }
 }

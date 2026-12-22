@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,12 +41,17 @@ class NewPasswordController extends Controller
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
+        $loginRoute = 'login';
+
         // Here we will attempt to reset the user's password. If it is successful we
         // will update the password on an actual user model and persist it to the
         // database. Otherwise we will parse the error and return the response.
         $status = Password::reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
-            function ($user) use ($request) {
+            function (User $user) use ($request, &$loginRoute): void {
+                // 開発者は、開発者用のログイン画面からしか入れない
+                $loginRoute = $user->loginRouteName();
+
                 $user->forceFill([
                     'password' => Hash::make($request->password),
                     'remember_token' => Str::random(60),
@@ -59,11 +65,13 @@ class NewPasswordController extends Controller
         // the application's home authenticated view. If there is an error we can
         // redirect them back to where they came from with their error message.
         if ($status === Password::PasswordReset) {
-            return to_route('login')->with('status', __($status));
+            return to_route($loginRoute)->with('status', __($status));
         }
 
+        // 失敗の理由（トークンが無効・その人がいない）は分けずに、同じ文を返す。
+        // $status の文をそのまま出すと、でたらめなトークンを送るだけで、そのメールアドレスの登録があるかがわかってしまう
         throw ValidationException::withMessages([
-            'email' => [__($status)],
+            'email' => [__('passwords.token')],
         ]);
     }
 }
