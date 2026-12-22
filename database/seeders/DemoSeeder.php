@@ -19,7 +19,8 @@ use Illuminate\Database\Seeder;
 
 /**
  * 手元で触るためのデモデータ（テーブル設計の10章）。手元（local）とテスト（testing）でだけ入れる。
- * パスワードはすべて password。
+ * パスワードは全員同じ（下の PASSWORD）。
+ * 停止中・報告済みなど、いろいろな状態の人は DemoUserSeeder が足す。
  * 全部の会社が見える開発者は、外に出たときの被害が大きいので入れない。要るときは user:make-developer（Task 9）で作る。
  *
  * シーダーはログインしていない状態で動くので、BelongsToCompany が「ログイン中の人の会社」を入れられない。
@@ -27,6 +28,9 @@ use Illuminate\Database\Seeder;
  */
 class DemoSeeder extends Seeder
 {
+    // デモの人のログインに使うパスワード（大文字）
+    public const PASSWORD = 'PASSWORD';
+
     /**
      * A不動産の案件。ステータスごとに2件で、1件目は佐藤さん、2件目は鈴木さんが主担当。
      * 田中さんは審査中で、期限切れのやることと「連絡あり」がつく
@@ -53,7 +57,7 @@ class DemoSeeder extends Seeder
     ];
 
     // デモデータを入れてよい環境。「本番以外」ではなく、入れてよい所だけを書く（新しい環境が増えても入らない側に倒れる）
-    private const ALLOWED_ENVIRONMENTS = ['local', 'testing'];
+    public const ALLOWED_ENVIRONMENTS = ['local', 'testing'];
 
     public function run(): void
     {
@@ -75,6 +79,8 @@ class DemoSeeder extends Seeder
             User::query()->where('email', 'sato@a.test')->sole(),
             User::query()->where('email', 'suzuki@a.test')->sole(),
         );
+
+        $this->call(DemoUserSeeder::class);
     }
 
     private function createCompanyA(): Company
@@ -85,12 +91,12 @@ class DemoSeeder extends Seeder
             'join_code' => 'K7P2-QX9M',
         ]);
 
-        User::factory()->admin()->create(['company_id' => $a->id, 'name' => '渡辺', 'email' => 'watanabe@a.test']);
+        User::factory()->admin()->create(['company_id' => $a->id, 'name' => '渡辺', 'email' => 'watanabe@a.test', 'password' => self::PASSWORD]);
         User::factory()->active()->create([
-            'company_id' => $a->id, 'name' => '佐藤', 'email' => 'sato@a.test', 'takken_number' => '大阪 第012345号',
+            'company_id' => $a->id, 'name' => '佐藤', 'email' => 'sato@a.test', 'password' => self::PASSWORD, 'takken_number' => '大阪 第012345号',
         ]);
-        User::factory()->active()->create(['company_id' => $a->id, 'name' => '鈴木', 'email' => 'suzuki@a.test']);
-        User::factory()->pending()->create(['company_id' => $a->id, 'name' => '山本', 'email' => 'yamamoto@a.test']);
+        User::factory()->active()->create(['company_id' => $a->id, 'name' => '鈴木', 'email' => 'suzuki@a.test', 'password' => self::PASSWORD]);
+        User::factory()->pending()->create(['company_id' => $a->id, 'name' => '山本', 'email' => 'yamamoto@a.test', 'password' => self::PASSWORD]);
 
         return $a;
     }
@@ -99,7 +105,7 @@ class DemoSeeder extends Seeder
     private function createCompanyB(): void
     {
         $b = Company::factory()->create(['name' => 'B不動産']);
-        $takahashi = User::factory()->admin()->create(['company_id' => $b->id, 'name' => '高橋', 'email' => 'takahashi@b.test']);
+        $takahashi = User::factory()->admin()->create(['company_id' => $b->id, 'name' => '高橋', 'email' => 'takahashi@b.test', 'password' => self::PASSWORD]);
 
         $case = $b->customerCases()->create([
             'nickname' => 'B社のお客さん', 'status' => CaseStatus::Hearing, 'last_action_at' => now(),
@@ -111,7 +117,7 @@ class DemoSeeder extends Seeder
     private function createCompanyC(): void
     {
         $c = Company::factory()->pending()->create(['name' => 'C不動産']);
-        User::factory()->admin()->create(['company_id' => $c->id, 'name' => '伊藤', 'email' => 'ito@c.test']);
+        User::factory()->admin()->create(['company_id' => $c->id, 'name' => '伊藤', 'email' => 'ito@c.test', 'password' => self::PASSWORD]);
     }
 
     /**
