@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/auth-layout';
+import { cn } from '@/lib/utils';
 
 interface DeveloperLoginProps {
     // うまくいった知らせ（「パスワードを再設定しました」など）
@@ -18,11 +19,13 @@ interface DeveloperLoginProps {
 
 // 開発者用のログイン。全部の会社が見える人なので、「ログインしたままにする」は置かない
 export default function DeveloperLogin({ status, accountError }: DeveloperLoginProps) {
-    const { data, setData, post, processing, errors, reset } = useForm({ email: '', password: '' });
+    const { data, setData, post, processing, errors, reset, clearErrors } = useForm({ email: '', password: '' });
     const passwordRef = useRef<HTMLInputElement>(null);
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
+        // 前のエラーを消してから送る。残したままだと、同じ失敗が続いたときに文が変わらず、読み上げソフトに伝わらない
+        clearErrors();
         post(route('developer.login'), {
             onFinish: () => reset('password'),
             // 送信中はボタンが押せなくなり、キーボードの位置（フォーカス）が消えるので、打ち直す欄に戻す
@@ -71,7 +74,8 @@ export default function DeveloperLogin({ status, accountError }: DeveloperLoginP
                         required
                         autoComplete="current-password"
                         aria-invalid={errors.password ? true : undefined}
-                        aria-describedby={errors.password ? 'password-error' : undefined}
+                        // 失敗するとこの欄に戻るので、メールアドレスの下に出るエラー（ログインの失敗）も、ここから読めるようにする
+                        aria-describedby={cn(errors.email && 'email-error', errors.password && 'password-error') || undefined}
                         value={data.password}
                         onChange={(e) => setData('password', e.target.value)}
                     />

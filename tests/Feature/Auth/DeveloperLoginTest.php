@@ -7,9 +7,11 @@ use App\Enums\UserStatus;
 use App\Http\Middleware\EnsureUserCanUseApp;
 use App\Models\Company;
 use App\Models\User;
+use Carbon\CarbonInterval;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -137,11 +139,38 @@ class DeveloperLoginTest extends TestCase
         $this->login('/login', $user)->assertRedirect(route('profile.edit', absolute: false));
     }
 
-    // 失敗の返事をそろえる時間は、パスワードの照合（0.2秒ほど）より長くする。
-    // 短いと、返事の速さの差から、開発者かどうかを当てられるため
-    public function test_failed_login_time_is_longer_than_password_check(): void
+    // 失敗の返事は、理由に関係なく0.5秒まで待ってから返す。
+    // 待たないと、返事の速さの差から、その人がいるか・開発者かどうかを当てられるため。成功したときは待たない
+    public function test_failed_logins_wait_until_fixed_time(): void
     {
-        $this->assertGreaterThanOrEqual(500000, config('auth.timebox_duration'));
+        $developer = User::factory()->developer()->create();
+        $sales = User::factory()->active()->create();
+        $suspended = User::factory()->active()->create(['status' => UserStatus::Suspended]);
+
+        foreach ([
+            '入口ちがい（開発者）' => ['/login', $developer->email, 'password'],
+            '入口ちがい（会社の人）' => ['/developer/login', $sales->email, 'password'],
+            'パスワードちがい' => ['/login', $sales->email, 'wrong'],
+            'いない人' => ['/login', 'none@a.test', 'password'],
+            '停止中' => ['/login', $suspended->email, 'password'],
+        ] as $case => [$url, $email, $password]) {
+            // Sleep::fake：本当には待たずに、待とうとした時間だけを記録する
+            Sleep::fake();
+            $this->post($url, ['email' => $email, 'password' => $password])->assertSessionHasErrors('email');
+
+            // テストではパスワードの照合がすぐ終わるので、0.5秒のほとんどを待つ（Laravel の初期値の0.2秒では届かない）
+            $waited = 0;
+            Sleep::assertSlept(function (CarbonInterval $duration) use (&$waited): bool {
+                $waited = $duration->totalMicroseconds;
+
+                return true;
+            });
+            $this->assertGreaterThan(250000, $waited, $case);
+        }
+
+        Sleep::fake();
+        $this->login('/login', $sales)->assertSessionHasNoErrors();
+        Sleep::assertNeverSlept();
     }
 
     // 失敗の回数は、2つの入口で合わせて数える（別々だと、試せる回数が2倍になる）
