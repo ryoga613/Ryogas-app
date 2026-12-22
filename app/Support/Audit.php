@@ -33,14 +33,12 @@ final class Audit
     }
 
     // 会社そのものなら自分の id、それ以外は company_id の列
-    private static function companyIdOf(Model $subject): ?int
+    private static function companyIdOf(Model $subject): ?string
     {
         if ($subject instanceof Company) {
             return $subject->id;
         }
 
-        $companyId = $subject->getAttribute('company_id');
-
-        return $companyId === null ? null : (int) $companyId;
+        return $subject->getAttribute('company_id');
     }
 }

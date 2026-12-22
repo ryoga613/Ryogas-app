@@ -11,7 +11,7 @@ return new class extends Migration
     {
         Schema::create('todo_deadline_rules', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('company_id')->constrained()->restrictOnDelete();
+            $table->foreignUlid('company_id')->constrained()->restrictOnDelete();
             $table->string('key'); // 自動のやることの種類（hearing・screening など）
             $table->unsignedSmallInteger('days'); // 期限の日数。moved_in だけは月数
             $table->timestamps();

@@ -10,8 +10,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('fixed_fees', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('company_id')->constrained()->restrictOnDelete();
+            $table->ulid('id')->primary();
+            $table->foreignUlid('company_id')->constrained()->restrictOnDelete();
             $table->string('code')->nullable(); // 項目の種類（プログラム用）
             $table->string('name');
             $table->unsignedInteger('amount'); // 金額（円）

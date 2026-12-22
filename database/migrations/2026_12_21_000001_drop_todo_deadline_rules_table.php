@@ -19,7 +19,7 @@ return new class extends Migration
     {
         Schema::create('todo_deadline_rules', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('company_id')->constrained()->restrictOnDelete();
+            $table->foreignUlid('company_id')->constrained()->restrictOnDelete();
             $table->string('key');
             $table->unsignedSmallInteger('days');
             $table->timestamps();

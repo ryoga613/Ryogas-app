@@ -6,6 +6,7 @@ use App\Enums\CompanyStatus;
 use App\Enums\UserRole;
 use Carbon\CarbonImmutable;
 use Database\Factories\CompanyFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,7 +16,7 @@ use Illuminate\Support\Carbon;
 /**
  * 不動産会社。会社ごとのスコープは付けない（会社そのものなので）
  *
- * @property int $id
+ * @property string $id
  * @property string $name
  * @property string $license_number
  * @property string|null $address
@@ -30,6 +31,8 @@ class Company extends Model
 {
     /** @use HasFactory<CompanyFactory> */
     use HasFactory;
+
+    use HasUlids;
 
     /** @var list<string> */
     protected $fillable = ['name', 'license_number', 'address', 'phone', 'join_code', 'status', 'approved_at'];

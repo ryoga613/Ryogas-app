@@ -7,6 +7,7 @@ use App\Enums\TodoSource;
 use App\Models\Concerns\BelongsToCompany;
 use Carbon\CarbonImmutable;
 use Database\Factories\TodoFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,16 +16,16 @@ use Illuminate\Support\Carbon;
 /**
  * やること
  *
- * @property int $id
- * @property int $company_id
- * @property int $customer_case_id
+ * @property string $id
+ * @property string $company_id
+ * @property string $customer_case_id
  * @property string $title
  * @property CarbonImmutable|null $due_date
  * @property CarbonImmutable|null $completed_at
  * @property TodoSource $source
  * @property TodoKey|null $auto_key
- * @property int|null $message_id
- * @property int|null $created_by
+ * @property string|null $message_id
+ * @property string|null $created_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -34,6 +35,8 @@ class Todo extends Model
 
     /** @use HasFactory<TodoFactory> */
     use HasFactory;
+
+    use HasUlids;
 
     /** @var list<string> */
     protected $fillable = [

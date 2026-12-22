@@ -12,11 +12,11 @@ use Illuminate\Support\Carbon;
  * 操作ログ。書くときは App\Support\Audit::record() を使う
  *
  * @property int $id
- * @property int|null $company_id
- * @property int|null $user_id
+ * @property string|null $company_id
+ * @property string|null $user_id
  * @property string $action
  * @property string $subject_type
- * @property int $subject_id
+ * @property string $subject_id
  * @property string|null $ip_address
  * @property Carbon|null $created_at
  */

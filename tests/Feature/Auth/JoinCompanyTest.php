@@ -117,7 +117,7 @@ class JoinCompanyTest extends TestCase
         $company = Company::factory()->create(['join_code' => 'K7P2-QX9M']);
 
         $this->post('/register/join', $this->validInput([
-            'is_developer' => true, 'role' => 'admin', 'status' => 'active', 'company_id' => 999,
+            'is_developer' => true, 'role' => 'admin', 'status' => 'active', 'company_id' => Company::factory()->create()->id,
         ]));
 
         $user = User::query()->where('email', 'yamamoto@a.test')->sole();

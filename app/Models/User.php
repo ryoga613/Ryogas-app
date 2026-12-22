@@ -8,6 +8,7 @@ use App\Enums\UserStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -16,8 +17,8 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 
 /**
- * @property int $id
- * @property int|null $company_id
+ * @property string $id
+ * @property string|null $company_id
  * @property string $name
  * @property string $email
  * @property Carbon|null $email_verified_at
@@ -28,7 +29,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $takken_number
  * @property CarbonImmutable|null $approved_at
  * @property CarbonImmutable|null $reported_at
- * @property int|null $reported_by
+ * @property string|null $reported_by
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -38,6 +39,8 @@ class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    use HasUlids;
 
     /**
      * DB の初期値（マイグレーションの default）と同じ値。変えるときは、両方をそろえる。

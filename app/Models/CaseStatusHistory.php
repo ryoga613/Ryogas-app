@@ -11,10 +11,10 @@ use Illuminate\Support\Carbon;
  * 案件の状態が変わった記録
  *
  * @property int $id
- * @property int $customer_case_id
+ * @property string $customer_case_id
  * @property CaseStatus|null $from_status
  * @property CaseStatus $to_status
- * @property int|null $changed_by
+ * @property string|null $changed_by
  * @property string|null $note
  * @property Carbon|null $created_at
  */

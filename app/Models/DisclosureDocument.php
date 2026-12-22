@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\DisclosureStatus;
 use App\Models\Concerns\BelongsToCompany;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -12,16 +13,16 @@ use Illuminate\Support\Carbon;
 /**
  * 申込みごとに作った重要事項説明書
  *
- * @property int $id
- * @property int $company_id
- * @property int $application_id
+ * @property string $id
+ * @property string $company_id
+ * @property string $application_id
  * @property int $disclosure_template_id
  * @property DisclosureStatus $status
  * @property array<string, mixed> $content
- * @property int|null $takken_user_id
+ * @property string|null $takken_user_id
  * @property CarbonImmutable|null $finalized_at
- * @property int|null $created_by
- * @property int|null $approved_by
+ * @property string|null $created_by
+ * @property string|null $approved_by
  * @property CarbonImmutable|null $approved_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -29,6 +30,7 @@ use Illuminate\Support\Carbon;
 class DisclosureDocument extends Model
 {
     use BelongsToCompany;
+    use HasUlids;
 
     /** @var list<string> */
     protected $fillable = [

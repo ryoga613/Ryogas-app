@@ -9,8 +9,8 @@ use Illuminate\Support\Carbon;
  * 案件の担当者（案件と社員をつなぐ中間テーブル）。CustomerCase::assignees() と User::assignedCases() から使う
  *
  * @property int $id
- * @property int $customer_case_id
- * @property int $user_id
+ * @property string $customer_case_id
+ * @property string $user_id
  * @property bool $is_primary
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at

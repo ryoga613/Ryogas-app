@@ -6,6 +6,7 @@ use App\Enums\CaseStatus;
 use App\Models\Concerns\BelongsToCompany;
 use Carbon\CarbonImmutable;
 use Database\Factories\CustomerCaseFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,8 +19,8 @@ use Illuminate\Support\Carbon;
 /**
  * 案件（お客さん1人の部屋さがし）
  *
- * @property int $id
- * @property int $company_id
+ * @property string $id
+ * @property string $company_id
  * @property string $nickname
  * @property string|null $referral_source
  * @property string|null $memo
@@ -28,7 +29,7 @@ use Illuminate\Support\Carbon;
  * @property bool $has_new_contact
  * @property CarbonImmutable $last_action_at
  * @property Carbon|null $deleted_at
- * @property int|null $deleted_by
+ * @property string|null $deleted_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -38,6 +39,8 @@ class CustomerCase extends Model
 
     /** @use HasFactory<CustomerCaseFactory> */
     use HasFactory;
+
+    use HasUlids;
 
     // 消しても deleted_at に日時を入れるだけで、行は残す（30日たったら完全削除）
     use SoftDeletes;

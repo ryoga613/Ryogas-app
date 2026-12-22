@@ -10,10 +10,10 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('blocked_emails', function (Blueprint $table) {
-            $table->id();
+            $table->ulid('id')->primary();
             $table->string('email')->unique(); // 小文字にして保存する
-            $table->foreignId('reported_company_id')->nullable()->constrained('companies')->restrictOnDelete();
-            $table->foreignId('reported_by')->nullable()->constrained('users')->restrictOnDelete();
+            $table->foreignUlid('reported_company_id')->nullable()->constrained('companies')->restrictOnDelete();
+            $table->foreignUlid('reported_by')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestamps();
         });
     }

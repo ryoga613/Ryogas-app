@@ -10,9 +10,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('properties', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('company_id')->constrained()->restrictOnDelete();
-            $table->foreignId('management_company_id')->nullable()->constrained()->nullOnDelete();
+            $table->ulid('id')->primary();
+            $table->foreignUlid('company_id')->constrained()->restrictOnDelete();
+            $table->foreignUlid('management_company_id')->nullable()->constrained()->nullOnDelete();
             $table->string('name');
             $table->string('room_number')->nullable();
             $table->string('address')->nullable();

@@ -7,6 +7,7 @@ use App\Enums\ApplyMethod;
 use App\Models\Concerns\BelongsToCompany;
 use Carbon\CarbonImmutable;
 use Database\Factories\ApplicationFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,10 +17,10 @@ use Illuminate\Support\Carbon;
 /**
  * 入居の申込み
  *
- * @property int $id
- * @property int $company_id
- * @property int $customer_case_id
- * @property int $property_id
+ * @property string $id
+ * @property string $company_id
+ * @property string $customer_case_id
+ * @property string $property_id
  * @property ApplyMethod $method
  * @property ApplicationStatus $status
  * @property string|null $form_token
@@ -29,7 +30,7 @@ use Illuminate\Support\Carbon;
  * @property CarbonImmutable|null $sent_at
  * @property CarbonImmutable|null $result_at
  * @property string|null $memo
- * @property int|null $created_by
+ * @property string|null $created_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -39,6 +40,8 @@ class Application extends Model
 
     /** @use HasFactory<ApplicationFactory> */
     use HasFactory;
+
+    use HasUlids;
 
     /** @var list<string> */
     protected $fillable = [

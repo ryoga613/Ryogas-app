@@ -30,7 +30,7 @@ export interface SharedData {
 
 // サーバーから届くのは、HandleInertiaRequests の auth.user に書いた列だけ（avatar はまだ列がなく、いつも空）
 export interface User {
-    id: number;
+    id: string; // ULID（26文字の番号）
     name: string;
     email: string;
     avatar?: string;

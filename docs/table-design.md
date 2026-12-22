@@ -33,6 +33,9 @@ v1.0 で作るテーブルは 21（自動のやることの期限の日数を会
 ### 共通のルール
 
 - 会社のデータには必ず company\_id を付け、BelongsToCompany トレイト（グローバルスコープ）でログイン中の人の会社に絞る。作るときは company\_id を自動で入れる
+- URL や画面に番号が出るテーブルの id は ULID（26文字の、当てにくい番号。companies・users・blocked\_emails・customer\_cases・todos・messages・applications・guarantee\_companies・fixed\_fees・management\_companies・properties・cost\_estimates・disclosure\_documents の13個）。連番だと、番号を変えて試したり、件数を読んだりできるため。モデルに `HasUlids` をつけ、マイグレーションは `$table->ulid('id')->primary()`、指す側は `foreignUlid()` にする
+- ほかのテーブル（案件や見積もりの中だけで使うもの・会社の設定・ひな形・操作ログ）は、番号を外に出さないので連番の bigint（ひな形だけは、会社設定で選ぶときに番号を出す。全社共通なので見えても困らない）
+- ULID は当てにくくするだけで、守りではない。知られても開けないように、会社ごとの絞り込みと Policy は必ずつける
 - お金は円の整数（integer）。float は使わない
 - 過去の記録に使われるもの（保証会社・固定費用・管理会社）は消さずに is\_active で止める
 - 状態や種類は string で持ち、PHP の Enum（app/Enums）にする
@@ -65,7 +68,7 @@ blocked_emails（会社に属さない） disclosure_templates（全社共通）
 
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
-| id | bigint |  |  | 1 |
+| id | ulid |  | 26文字の番号。保存するときに自動で作る | 01jfq8z3k7… |
 | name | string |  | 会社名 | A不動産株式会社 |
 | license\_number | string |  | 宅建業の免許番号。会社の登録のときに必ず入れる（50文字まで。書き方は決めない）。更新で番号が変わるので、会社設定で直せる | 大阪府知事(1)第12345号 |
 | address | string | 可 | 住所 | 大阪市北区… |
@@ -83,8 +86,9 @@ Laravel の users に足す。
 
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
-| id・name・email（ユニーク）・email\_verified\_at・password・remember\_token |  |  | Laravel にあるもの。name は表示名 | 渡辺 |
-| company\_id | FK companies | 可 | どの会社の社員か。開発者は null | 1 |
+| name・email（ユニーク）・email\_verified\_at・password・remember\_token |  |  | Laravel にあるもの。name は表示名 | 渡辺 |
+| id | ulid |  | 26文字の番号。保存するときに自動で作る | 01jfq8z3k7… |
+| company\_id | FK companies | 可 | どの会社の社員か。開発者は null | 01jfq8z3k7… |
 | role | string（Enum UserRole） | 可 | admin＝管理者／sales＝営業。開発者は null | sales |
 | status | string（Enum UserStatus） |  | pending＝承認待ち／active＝利用中／rejected＝却下／reported＝報告された／suspended＝停止 | active |
 | is\_developer | boolean |  | 開発者か。初期値 false。画面からは変えられない（コマンドで作る） | false |
@@ -104,9 +108,9 @@ Laravel の users に足す。
 
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
-| id | bigint |  |  | 1 |
+| id | ulid |  | 26文字の番号。保存するときに自動で作る | 01jfq8z3k7… |
 | email | string・ユニーク |  | 止めたメールアドレス（小文字にして保存） | <someone@example.com> |
-| reported\_company\_id | FK companies | 可 | 報告した会社 | 1 |
+| reported\_company\_id | FK companies | 可 | 報告した会社 | 01jfq8z3k7… |
 | reported\_by | FK users | 可 | 報告した管理者 | 渡辺 |
 | created\_at / updated\_at | timestamp |  | 報告された日時 |  |
 
@@ -120,8 +124,8 @@ Laravel の users に足す。
 
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
-| id | bigint |  |  | 1 |
-| company\_id | FK companies |  | どの会社のお客さんか | 1 |
+| id | ulid |  | 26文字の番号。保存するときに自動で作る | 01jfq8z3k7… |
+| company\_id | FK companies |  | どの会社のお客さんか | 01jfq8z3k7… |
 | nickname | string(50) |  | 呼び名（暗号化しない。検索に使う） | 田中さん |
 | referral\_source | string | 可 | 紹介元 | SUUMO |
 | memo | text | 可 | メモ |  |
@@ -186,8 +190,8 @@ Laravel の users に足す。
 
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
-| id | bigint |  |  | 1 |
-| company\_id | FK companies |  | どの会社か（案件から自動で入れる） | 1 |
+| id | ulid |  | 26文字の番号。保存するときに自動で作る | 01jfq8z3k7… |
+| company\_id | FK companies |  | どの会社か（案件から自動で入れる） | 01jfq8z3k7… |
 | customer\_case\_id | FK customer\_cases（cascade） |  | どのお客さんのやることか | 田中さん |
 | title | string(100) |  | やることの中身 | 審査結果を確認する |
 | due\_date | date | 可 | 期限（なければ null） | 2026-12-14 |
@@ -223,8 +227,8 @@ Laravel の users に足す。
 
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
-| id | bigint |  |  | 1 |
-| company\_id | FK companies |  | どの会社か | 1 |
+| id | ulid |  | 26文字の番号。保存するときに自動で作る | 01jfq8z3k7… |
+| company\_id | FK companies |  | どの会社か | 01jfq8z3k7… |
 | customer\_case\_id | FK customer\_cases（cascade） | 可 | どのお客さんか。v1.0 では必ず入れる。v2 でだれかわからない連絡は null | 田中さん |
 | channel | string（Enum MessageChannel） |  | line＝個人 LINE／phone／email／form＝申込みフォーム／memo／app＝アプリから送った。v2 で line\_official・instagram を足す | line |
 | direction | string（Enum MessageDirection） |  | in＝受信／out＝送信／note＝メモ | in |
@@ -254,8 +258,8 @@ Laravel の users に足す。
 
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
-| id | bigint |  |  | 1 |
-| company\_id | FK companies |  | どの会社か | 1 |
+| id | ulid |  | 26文字の番号。保存するときに自動で作る | 01jfq8z3k7… |
+| company\_id | FK companies |  | どの会社か | 01jfq8z3k7… |
 | customer\_case\_id | FK customer\_cases（cascade） |  | だれの申込みか | 田中さん |
 | property\_id | FK properties（restrict） |  | どの物件か。申込みがある物件は消せない | 〇〇マンション 302 |
 | method | string（Enum ApplyMethod） |  | web／email／fax。作った時点の管理会社の受け付け方を写す | email |
@@ -309,8 +313,8 @@ answers の形（キーは固定。値はすべて文字列、空は null）：
 
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
-| id | bigint |  |  | 1 |
-| company\_id | FK companies |  | どの会社の一覧か | 1 |
+| id | ulid |  | 26文字の番号。保存するときに自動で作る | 01jfq8z3k7… |
+| company\_id | FK companies |  | どの会社の一覧か | 01jfq8z3k7… |
 | name | string |  | 保証会社の名前 | 〇〇保証 |
 | initial\_rate | decimal(5,2) | 可 | 初回保証料の率（%） | 50.00 |
 | base | string（Enum GuaranteeBase） |  | rent＝家賃／rent\_and\_common\_fee＝家賃＋共益費 | rent\_and\_common\_fee |
@@ -326,8 +330,8 @@ answers の形（キーは固定。値はすべて文字列、空は null）：
 
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
-| id | bigint |  |  | 1 |
-| company\_id | FK companies |  | どの会社の一覧か | 1 |
+| id | ulid |  | 26文字の番号。保存するときに自動で作る | 01jfq8z3k7… |
+| company\_id | FK companies |  | どの会社の一覧か | 01jfq8z3k7… |
 | code | string | 可 | 項目の種類（プログラム用） | fire\_insurance |
 | name | string |  | 項目名 | 火災保険（2年） |
 | amount | unsigned integer |  | 金額（円） | 20000 |
@@ -342,8 +346,8 @@ answers の形（キーは固定。値はすべて文字列、空は null）：
 
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
-| id | bigint |  |  | 1 |
-| company\_id | FK companies |  | どの仲介会社が登録したか | 1 |
+| id | ulid |  | 26文字の番号。保存するときに自動で作る | 01jfq8z3k7… |
+| company\_id | FK companies |  | どの仲介会社が登録したか | 01jfq8z3k7… |
 | name | string |  | 管理会社の名前 | 〇〇管理 |
 | apply\_method | string（Enum ApplyMethod） |  | web／email／fax | email |
 | apply\_url | string | 可 | Web 申込みの URL（web なら必須） | https://… |
@@ -358,8 +362,8 @@ answers の形（キーは固定。値はすべて文字列、空は null）：
 
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
-| id | bigint |  |  | 1 |
-| company\_id | FK companies |  | どの仲介会社が登録したか | 1 |
+| id | ulid |  | 26文字の番号。保存するときに自動で作る | 01jfq8z3k7… |
+| company\_id | FK companies |  | どの仲介会社が登録したか | 01jfq8z3k7… |
 | management\_company\_id | FK management\_companies（null にする） | 可 | 管理会社 | 〇〇管理 |
 | name | string |  | 物件名 | 〇〇マンション |
 | room\_number | string | 可 | 部屋番号 | 302 |
@@ -385,8 +389,8 @@ answers の形（キーは固定。値はすべて文字列、空は null）：
 
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
-| id | bigint |  |  | 1 |
-| company\_id | FK companies |  | どの会社か | 1 |
+| id | ulid |  | 26文字の番号。保存するときに自動で作る | 01jfq8z3k7… |
+| company\_id | FK companies |  | どの会社か | 01jfq8z3k7… |
 | customer\_case\_id | FK customer\_cases（cascade） |  | どのお客さんか | 田中さん |
 | property\_id | FK properties（null にする） | 可 | どの物件か | 〇〇マンション 302 |
 | property\_name | string |  | 計算したときの物件名と部屋番号 | 〇〇マンション 302 |
@@ -403,7 +407,7 @@ answers の形（キーは固定。値はすべて文字列、空は null）：
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
 | id | bigint |  |  | 1 |
-| cost\_estimate\_id | FK cost\_estimates（cascade） |  | どの見積もりの明細か | 1 |
+| cost\_estimate\_id | FK cost\_estimates（cascade） |  | どの見積もりの明細か | 01jfq8z3k7… |
 | code | string | 可 | 項目の種類（手で足した項目は null） | prorated\_rent |
 | name | string |  | 項目名 | 日割り家賃（4/15〜4/30） |
 | amount | integer |  | 金額（円。値引きはマイナス） | 42666 |
@@ -434,7 +438,7 @@ code の値と順番：prorated\_rent（日割り家賃）・prorated\_common\_f
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
 | id | bigint |  |  | 1 |
-| company\_id | FK companies |  | どの会社か | 1 |
+| company\_id | FK companies |  | どの会社か | 01jfq8z3k7… |
 | property\_id | FK properties（cascade）・ユニーク |  | どの部屋か（1部屋1行） | 〇〇マンション 302 |
 | items | json |  | 重説の項目（建物・法令・設備・災害・契約・管理） | {"structure":"RC造"} |
 | updated\_by | FK users（null にする） | 可 | 最後に直した人 |  |
@@ -444,8 +448,8 @@ code の値と順番：prorated\_rent（日割り家賃）・prorated\_common\_f
 
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
-| id | bigint |  |  | 1 |
-| company\_id | FK companies |  | どの会社か | 1 |
+| id | ulid |  | 26文字の番号。保存するときに自動で作る | 01jfq8z3k7… |
+| company\_id | FK companies |  | どの会社か | 01jfq8z3k7… |
 | application\_id | FK applications（cascade） |  | どの申込みの重説か |  |
 | disclosure\_template\_id | FK disclosure\_templates |  | どのひな形か |  |
 | status | string（Enum DisclosureStatus） |  | draft＝下書き／final＝確定 | draft |
@@ -465,11 +469,11 @@ code の値と順番：prorated\_rent（日割り家賃）・prorated\_common\_f
 | カラム | 型 | null | 説明 | 例 |
 | --- | --- | --- | --- | --- |
 | id | bigint |  |  | 1 |
-| company\_id | FK companies | 可 | どの会社の操作か（開発者の操作は null） | 1 |
+| company\_id | FK companies | 可 | どの会社の操作か（開発者の操作は null） | 01jfq8z3k7… |
 | user\_id | FK users（null にする） | 可 | だれが（フォーム送信は null） | 渡辺 |
 | action | string |  | 何をしたか（下の表） | case.viewed |
 | subject\_type | string |  | 対象の種類 | customer\_case |
-| subject\_id | unsigned bigint |  | 対象の ID | 12 |
+| subject\_id | ulid |  | 対象の ID | 01jfq8z3k7… |
 | ip\_address | string(45) | 可 | IP アドレス |  |
 | created\_at | timestamp |  | 日時 |  |
 

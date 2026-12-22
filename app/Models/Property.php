@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToCompany;
 use Carbon\CarbonImmutable;
 use Database\Factories\PropertyFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,9 +16,9 @@ use Illuminate\Support\Carbon;
 /**
  * 物件（部屋）
  *
- * @property int $id
- * @property int $company_id
- * @property int|null $management_company_id
+ * @property string $id
+ * @property string $company_id
+ * @property string|null $management_company_id
  * @property string $name
  * @property string|null $room_number
  * @property string|null $address
@@ -39,6 +40,8 @@ class Property extends Model
 
     /** @use HasFactory<PropertyFactory> */
     use HasFactory;
+
+    use HasUlids;
 
     /** @var list<string> */
     protected $fillable = [
