@@ -1,16 +1,12 @@
 import { Head, Link } from '@inertiajs/react';
 
+import ResultMessage, { type ResultMessageContent } from '@/components/app/result-message';
 import { cn } from '@/lib/utils';
-
-export interface DeveloperMessage {
-    text: string;
-    isError: boolean;
-}
 
 interface DeveloperLayoutProps {
     title: string;
     // 操作の結果（「承認しました」など）。ないときは null
-    message: DeveloperMessage | null;
+    message: ResultMessageContent | null;
     // 見出しの右に置くもの（しぼり込みなど）
     actions?: React.ReactNode;
     children: React.ReactNode;
@@ -61,17 +57,7 @@ export default function DeveloperLayout({ title, message, actions, children }: D
                     {actions}
                 </div>
 
-                {message && (
-                    <p
-                        role={message.isError ? 'alert' : 'status'}
-                        className={cn(
-                            'text-sm font-medium',
-                            message.isError ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400',
-                        )}
-                    >
-                        {message.text}
-                    </p>
-                )}
+                <ResultMessage message={message} />
 
                 {children}
             </main>

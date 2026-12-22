@@ -28,6 +28,8 @@ export interface SharedData {
     [key: string]: unknown;
 }
 
+export type UserRole = 'admin' | 'sales';
+
 // サーバーから届くのは、HandleInertiaRequests の auth.user に書いた列だけ（avatar はまだ列がなく、いつも空）
 export interface User {
     id: string; // ULID（26文字の番号）
@@ -35,4 +37,5 @@ export interface User {
     email: string;
     avatar?: string;
     email_verified_at: string | null;
+    role: UserRole | null; // 開発者は null
 }

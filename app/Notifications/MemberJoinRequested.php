@@ -32,8 +32,7 @@ class MemberJoinRequested extends Notification
             // 入力された文字は MailText::escape を通し、行を HtmlString で包む（くわしくは MailText のコメント）
             ->line(new HtmlString('名前：'.MailText::escape($this->member->name)))
             ->line(new HtmlString('メールアドレス：'.MailText::escape($this->member->email)))
-            // 社員タブは Task 10 で作る
-            ->action('社員タブを開く', url('/settings/members'))
+            ->action('社員タブを開く', route('settings.members'))
             ->line('このメールは送信専用です');
     }
 }

@@ -367,30 +367,34 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 10: 社員の承認・報告・権限・停止、会社コードの作り直し
 
-**Files:** `app/Actions/Members/{ApproveMember,ReportMember,ChangeMemberRole,SuspendMember,ResumeMember}.php`、`app/Actions/Company/RegenerateJoinCode.php`、`app/Policies/UserPolicy.php`、`app/Http/Controllers/Settings/MemberController.php`、`app/Notifications/{MemberApproved,MemberReported}.php`、Test: `tests/Feature/Settings/MemberTest.php`
+**Files:** `app/Actions/Members/{ApproveMember,ReportMember,ChangeMemberRole,ChangeTakkenNumber,SuspendMember,ResumeMember,LockAdmin,LockMember}.php`、`app/Actions/Company/RegenerateJoinCode.php`、`app/Policies/UserPolicy.php`、`app/Http/Controllers/Settings/{MemberController,JoinCodeController}.php`、`app/Http/Requests/Settings/{ApproveMemberRequest,UpdateMemberRequest}.php`、`app/Notifications/{MemberApproved,MemberReported}.php`、`resources/js/pages/settings/members.tsx`、`resources/js/hooks/use-confirmed-request.ts`、`resources/js/components/app/result-message.tsx`、Test: `tests/Feature/Settings/{MemberTest,JoinCodeRegenerationTest}.php`
 
 **Interfaces:**
 
 - ルートは `routes/web.php` の会社の画面のグループ（`['auth','verified','can-use-app','company-member']`）に書く。URL が `settings/…` でも、`routes/settings.php`（自分の設定）には書かない（Task 8。`RouteProtectionTest` が確かめる）
 - `{user}` のように URL にモデルが入るルートの注意（Task 8 のレビューより）：URL のモデルを DB から読む `SubstituteBindings` が can-use-app などより先に動くと、承認待ち・停止中の人や開発者が ID を試したとき、「ない ID は 404・ある ID は /pending などへ」の差で、その ID の人がいるかがわかる。Task 9 で `bootstrap/app.php` に書いた順番の設定（`EnsureEmailIsVerified`・`EnsureUserCanUseApp`・`EnsureCompanyMember`・`EnsureDeveloper` を先に動かす）が、`{user}` のルートにも効く。テストで、ある ID もない ID も、承認待ちの人は同じ /pending、開発者は同じ開発者の画面へ移ることを確かめる
-- Produces: `ApproveMember::handle(User $admin, User $member, UserRole $role): void`（role は承認の画面で選ぶ。営業か管理者。メール認証していない人は承認できない（二重の守り。申請の知らせはメール認証のあとに届くので、ふつうは起きない）。active、approved\_at、MemberApproved、Audit `member.approved`）、`ReportMember::handle(User $admin, User $member): void`（status reported・reported\_at・reported\_by、blocked\_emails に1行、開発者全員に MemberReported（会社名・申請日時・名前・メール）、Audit `member.reported`）、`ChangeMemberRole::handle(User $admin, User $member, UserRole $role)`、`SuspendMember` / `ResumeMember`（Audit `member.suspended`）、`RegenerateJoinCode::handle(Company $c): string`。`UserPolicy::manage(User $admin, User $member): bool`（admin で同じ会社で本人以外）
+- Produces: `ApproveMember::handle(User $admin, User $member, UserRole $role): bool`（メールを送れたら true。送れなくても承認は残し、画面に知らせる。role は承認の画面で選ぶ。営業か管理者。active、approved\_at、MemberApproved、Audit `member.approved`）、`ReportMember::handle(User $admin, User $member): void`（status reported・reported\_at・reported\_by、blocked\_emails に1行、開発者全員に MemberReported（会社名・申請日時・名前・メール）、Audit `member.reported`）、`ChangeMemberRole::handle(User $admin, User $member, UserRole $role)`（Audit `member.role_changed`）、`ChangeTakkenNumber`（Audit `member.takken_number_changed`）、`SuspendMember` / `ResumeMember`（Audit `member.suspended`・`member.resumed`）、`RegenerateJoinCode::handle(User $admin): string`（Audit `company.join_code_regenerated`）。`UserPolicy`：`viewAny`（admin。画面を開く・会社コードを作り直す）、`manage`（admin で同じ会社で本人以外）、`update`（admin で同じ会社。宅建士の番号だけは自分のも変えられる）。ほかの会社の人は `Response::denyAsNotFound()` で 404 にし、いない ID の 404 と文までそろえる
+- 承認も報告も、メール認証が済んだ人だけ。他人のアドレスで申し込んだ人を報告すると、関係のない本人が、どの会社にも登録できなくなるため。画面には「メール未確認」と出し、ボタンを押せなくする
+- 状態を変える処理は、`LockAdmin::check` で会社の行をロックし、操作する人が今も使える管理者かを確かめ直す（管理者2人が同時にお互いを停止して、管理者が0人になるのを防ぐ）。そのあと `LockMember::in` で、相手の今の状態を確かめる
+- 社員の画面（`settings/members.tsx`）もここで作る（申請メールのボタンの行き先なので）。会社コードも、会社情報の画面（Task 21）ができるまでは、この画面に出す
+- 自分のアカウントを消す機能（Laravel のひな形にあったもの）はなくす。辞めた人は消さずに停止にする
 - ルート：`GET /settings/members`、`POST /settings/members/{user}/approve|report|suspend|resume`（approve は `role` を受け取る。送られなければ sales）、`PUT /settings/members/{user}`（role・takken\_number）、`POST /settings/join-code`
 
-* [ ] **Step 1:** テスト：上の動きそれぞれ。管理者として承認できる。role を送らなければ営業になる。role に sales・admin 以外は入れられない。メール認証していない人は承認できない（422）。承認・報告は pending の人だけ（ほかは 422。Task 9 の解除は、報告された人の行を消すので、使ったことのある人を報告できてはいけない）。自分自身の停止・権限変更は 403。営業が操作すると 403。ほかの会社の社員は 404。作り直した後、古いコードで参加できない
-* [ ] **Step 2:** FAIL → 作る → PASS → コミット「社員の承認と報告」
+* [x] **Step 1:** テスト：上の動きそれぞれ。管理者として承認できる。role を送らなければ営業になる。role に sales・admin 以外は入れられない。メール認証していない人は承認も報告もできない（422）。承認・報告は pending の人だけ（ほかは 422。Task 9 の解除は、報告された人の行を消すので、使ったことのある人を報告できてはいけない）。自分自身の停止・権限変更は 403。営業が操作すると 403。ほかの会社の社員は 404。作り直した後、古いコードで参加できない
+* [x] **Step 2:** FAIL → 作る（03 の 14章の社員タブ）→ PASS → コミット「社員の承認と報告」
 
 ### Task 11: ログインまわりの画面と共通の枠
 
-**Files:** `resources/js/layouts/app-shell.tsx`、`resources/js/pages/auth/{login,register,verify-email,forgot-password,reset-password,pending}.tsx`、`resources/js/pages/settings/members.tsx`、`resources/js/components/app/{empty-state,toast}.tsx`、`resources/js/pages/errors/{403,404,500}.tsx`、`resources/css/app.css`、`app/Http/Middleware/HandleInertiaRequests.php`、Test: `tests/Feature/Auth/PagesTest.php`
+**Files:** `resources/js/layouts/app-shell.tsx`、`resources/js/pages/auth/{login,register,verify-email,forgot-password,reset-password,pending}.tsx`、`resources/js/components/app/{empty-state,toast}.tsx`、`resources/js/pages/errors/{403,404,500}.tsx`、`resources/css/app.css`、`app/Http/Middleware/HandleInertiaRequests.php`、Test: `tests/Feature/Auth/PagesTest.php`
 
 **Interfaces:**
 
-- Produces: `AppShell`（`title`、`back?`、`actions?`。PC は左メニュー、スマホは下のタブ）、`EmptyState`（`message`、`action?`）、共有 props `auth.user`（id・name・role・is\_developer・company\_name）と `flash.success`
+- Produces: `AppShell`（`title`、`back?`、`actions?`。PC は左メニュー、スマホは下のタブ）、`EmptyState`（`message`、`action?`）、社員の画面（Task 10 で作った）も `AppShell` にのせかえる。共有 props `auth.user`（id・name・role・is\_developer・company\_name。role は Task 10 で足した）と `flash.success`
 - 確認のダイアログは、Task 9 で作った `ConfirmDialog`（`open`、`onOpenChange`、`title`、`body`、`buttons`、`processing?`、`error?`。「キャンセル」はいつも出る）を使う
 - 色・文字・部品は 03 の 1章
 
 * [ ] **Step 1:** テスト：各画面が正しい Inertia コンポーネントを返す。存在しない URL で `errors/404`（`bootstrap/app.php` の例外処理で Inertia の画面を返す）
-* [ ] **Step 2:** FAIL → 画面を作る（03 の 2〜5章、14章の社員タブと承認の確認ダイアログ）→ PASS、`sail npm run build` が通る。Mailpit（http://localhost:8025）で確認メールが日本語で届くのを目で見る → コミット「ログインまわりの画面」
+* [ ] **Step 2:** FAIL → 画面を作る（03 の 2〜5章）→ PASS、`sail npm run build` が通る。Mailpit（http://localhost:8025）で確認メールが日本語で届くのを目で見る → コミット「ログインまわりの画面」
 
 ## ③ 案件
 
@@ -543,7 +547,7 @@ class RegisterCompanyTest extends TestCase
 
 - ルートは `routes/web.php` の会社の画面のグループ（`['auth','verified','can-use-app','company-member']`）に書く。URL が `settings/…` でも、`routes/settings.php`（自分の設定）には書かない（Task 8。`RouteProtectionTest` が確かめる）
 - ルート（admin だけ）：`GET|PUT /settings/company`、`GET|PUT /settings/rules`、`POST /settings/rules/example`（例の計算を返す。Task 24 の後でつなぐ）
-- Produces: 設定の枠 `settings/layout`（5つのタブ。03 の 14章）
+- Produces: 設定の枠 `settings/layout`（5つのタブ。03 の 14章）。社員の画面に仮に置いた会社コードと「作り直す」（Task 10）を、会社情報の画面へ移す
 
 入力チェック：brokerage\_fee\_months 0〜2、tax\_rate 0〜30、next\_next\_month\_from\_day null か 1〜31、form\_link\_expire\_days 1〜30。
 
