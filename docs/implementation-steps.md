@@ -356,10 +356,10 @@ class RegisterCompanyTest extends TestCase
 
 - Produces: `ApproveCompany::handle(Company $c, User $dev): bool`（メールを1人にでも送れたら true。送れなくても承認は残し、画面に知らせる。status active、approved\_at、最初の管理者の approved\_at も今、メール認証が済んだ管理者に CompanyApproved（会社コード入り）、Audit `company.approved`）、`SuspendCompany` / `ResumeCompany`（void。Audit `company.suspended`・`company.resumed`）、`UnblockEmail::handle(BlockedEmail $b, User $dev): void`（blocked\_emails の行と、同じメールアドレスの「報告された」人の users の行を消す。Audit `blocked_email.unblocked`・`member.deleted`）、コマンド `user:make-developer {email} {name}`（パスワードを聞いて作る。`is_developer = true`・`status = active`・`role = null`・`company_id = null`・メール認証済みで作る。users.status の初期値は pending なので、active を必ず入れる。開発者は tinker などで手で作らず、必ずこのコマンドで作る）
 - ルート：`GET /developer/companies`（`?status=`）、`POST /developer/companies/{company}/approve|suspend|resume`、`GET /developer/blocked-emails`、`DELETE /developer/blocked-emails/{blockedEmail}`
-- `{company}`・`{blockedEmail}` のように URL にモデルが入るルートの注意（Task 8 のレビューより）：URL のモデルを DB から読む `SubstituteBindings` は、そのままだと `developer` などより先に動く。開発者でない人が `/developer/companies/{company}/approve` を試すと、「ある ID は 403・ない ID は 404」の差で、その ID の会社があるかがわかる。`bootstrap/app.php` の `$middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: …)` で、`EnsureEmailIsVerified`・`EnsureUserCanUseApp`・`EnsureCompanyMember`・`EnsureDeveloper` を先に動かす（呼んだ順に `SubstituteBindings` のすぐ前へ入るので、この順で呼ぶ）。さらに、この4つより前に `HandleInertiaRequests` も入れる。DELETE などのあとの移動を 302 から 303 に直す係で、門番の外側にいないと、門番が返す移動を直せず、ブラウザが移動先にも DELETE を送ってしまうため。`Authenticate` は足さない（Laravel の一覧にもう入っていて、足すと回数の制限（throttle）よりあとに動くため）。テストで、開発者でない人には、ある ID もない ID も同じ 403 になることを確かめる
+- `{company}`・`{blockedEmail}` のように URL にモデルが入るルートの注意（Task 8 のレビューより）：URL のモデルを DB から読む `SubstituteBindings` は、そのままだと `developer` などより先に動く。開発者でない人が `/developer/companies/{company}/approve` を試すと、「ある ID は 403・ない ID は 404」の差で、その ID の会社があるかがわかる。`bootstrap/app.php` の `$middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: …)` で、`EnsureEmailIsVerified`・`EnsureUserCanUseApp`・`EnsureCompanyMember`・`EnsureDeveloper` を先に動かす（呼んだ順に `SubstituteBindings` のすぐ前へ入るので、この順で呼ぶ）。さらに `HandleInertiaRequests` を、ログインの確認（`AuthenticatesRequests`）より前に入れる。DELETE などのあとの移動を 302 から 303 に直す係で、門番の外側にいないと、門番が返す移動を直せず、ブラウザが移動先にも DELETE を送ってしまうため。`Authenticate` は足さない（Laravel の一覧にもう入っていて、足すと回数の制限（throttle）よりあとに動くため）。テストで、開発者でない人には、ある ID もない ID も同じ 403 になることを確かめる
 - 状態を変える3つは、`LockCompany::in` で会社の行をロックしてから、今の状態を確かめる（同時に2回押されても1回だけ）。ちがう状態なら `ValidationException`（JSON なら 422、画面からなら、もとの画面にエラーの文）
 - 管理者のメール認証が済んでいない会社は承認できない（打ちまちがえたアドレスの他人に、会社コードを送らないため）。画面には「メール未確認」と出し、ボタンを押せなくする
-- 解除で users の行も消すのは、残すと「すでに登録されています」で止まり、登録し直せないため
+- 解除で users の行も消すのは、残すと「すでに登録されています」で止まり、登録し直せないため。もう解除されていたら（ない ID）、404 の画面ではなく一覧に戻して「もう解除されています」と出す
 - 画面に渡すのは会社名・宅建業の免許番号・状態・登録日・管理者の名前とメール（認証済みかも）・社員数（却下・報告された人は数えない）だけ（会社コードや案件などは渡さない）
 
 * [x] **Step 1:** テスト：`user:make-developer` で作った開発者は active で、会社が登録されると CompanyRegistered が届く。承認で active になり CompanyApproved が届く。pending でない会社・管理者のメール認証が済んでいない会社の承認は 422。停止・再開。解除で blocked\_emails の行が消え、そのメールアドレスで登録できる。props に案件の数などが入っていない
@@ -386,7 +386,7 @@ class RegisterCompanyTest extends TestCase
 **Interfaces:**
 
 - Produces: `AppShell`（`title`、`back?`、`actions?`。PC は左メニュー、スマホは下のタブ）、`EmptyState`（`message`、`action?`）、共有 props `auth.user`（id・name・role・is\_developer・company\_name）と `flash.success`
-- 確認のダイアログは、Task 9 で作った `ConfirmDialog`（`open`、`onOpenChange`、`title`、`body`、`buttons`。「キャンセル」はいつも出る）を使う
+- 確認のダイアログは、Task 9 で作った `ConfirmDialog`（`open`、`onOpenChange`、`title`、`body`、`buttons`、`processing?`、`error?`。「キャンセル」はいつも出る）を使う
 - 色・文字・部品は 03 の 1章
 
 * [ ] **Step 1:** テスト：各画面が正しい Inertia コンポーネントを返す。存在しない URL で `errors/404`（`bootstrap/app.php` の例外処理で Inertia の画面を返す）

@@ -36,7 +36,10 @@ Route::middleware(['auth', 'verified', 'can-use-app', 'developer'])
         Route::post('companies/{company}/resume', [CompanyController::class, 'resume'])->name('companies.resume');
 
         Route::get('blocked-emails', [BlockedEmailController::class, 'index'])->name('blocked-emails');
-        Route::delete('blocked-emails/{blockedEmail}', [BlockedEmailController::class, 'destroy'])->name('blocked-emails.destroy');
+        Route::delete('blocked-emails/{blockedEmail}', [BlockedEmailController::class, 'destroy'])
+            // ほかのタブや、ほかの開発者がもう解除していたとき。404 の画面ではなく、一覧に戻して知らせる
+            ->missing(fn () => redirect()->route('developer.blocked-emails')->with('status', 'email-already-unblocked'))
+            ->name('blocked-emails.destroy');
     });
 
 // 「承認を待っています」の画面。使えない人が来るところなので、can-use-app はつけない（つけると、ここにも入れなくなる）。

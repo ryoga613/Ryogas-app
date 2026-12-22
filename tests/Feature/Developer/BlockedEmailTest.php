@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Developer;
 
+use App\Actions\Members\UnblockEmail;
 use App\Enums\UserStatus;
 use App\Models\BlockedEmail;
 use App\Models\Company;
@@ -61,6 +62,31 @@ class BlockedEmailTest extends TestCase
         $this->assertModelExists($active);
         $this->assertModelExists($otherBlocked);
         $this->assertModelExists($otherReported);
+    }
+
+    // もう解除されていたら、404 の画面ではなく、一覧に戻して知らせる
+    public function test_already_unblocked_email_returns_to_list(): void
+    {
+        [$blocked] = $this->reportedMember();
+        $this->actingAs(User::factory()->developer()->create());
+        $url = "/developer/blocked-emails/{$blocked->id}";
+
+        $this->delete($url)->assertSessionHas('status', 'email-unblocked');
+        $this->delete($url)->assertRedirect(route('developer.blocked-emails', absolute: false))
+            ->assertSessionHas('status', 'email-already-unblocked');
+    }
+
+    // 2人が同時に押したとき：どちらも行を見つけたあとでも、2回目は何もせず、記録も1回分だけ
+    public function test_unblocking_twice_records_once(): void
+    {
+        [$blocked] = $this->reportedMember();
+        $developer = User::factory()->developer()->create();
+        $stale = BlockedEmail::query()->findOrFail($blocked->id);
+
+        app(UnblockEmail::class)->handle($blocked, $developer);
+        app(UnblockEmail::class)->handle($stale, $developer);
+
+        $this->assertDatabaseCount('audit_logs', 2); // 解除と、報告された人の削除
     }
 
     // 一覧には、メールアドレス・報告した会社と人・日時だけを、新しい順に渡す

@@ -18,31 +18,52 @@ interface ConfirmActionButtonProps {
 export default function ConfirmActionButton({ label, title, body, url, method, variant, disabled }: ConfirmActionButtonProps) {
     const [open, setOpen] = useState(false);
     const [processing, setProcessing] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const changeOpen = (next: boolean) => {
+        setError(null);
+        setOpen(next);
+    };
 
     const send = () => {
+        // サーバーから答えが返ったか。通信が切れたときやエラー画面のときは、false のまま onFinish が呼ばれる
+        let answered = false;
+        // 答えが返ったら閉じる（操作できなかったときも、理由の文が一覧の上に出る）
+        const close = () => {
+            answered = true;
+            setOpen(false);
+        };
+
         router.visit(url, {
             method,
             preserveScroll: true,
-            onStart: () => setProcessing(true),
-            // うまくいっても、エラーでも閉じる（結果の文は、一覧の上に出る）
+            onStart: () => {
+                setProcessing(true);
+                setError(null);
+            },
+            onSuccess: close,
+            onError: close,
             onFinish: () => {
                 setProcessing(false);
-                setOpen(false);
+                if (!answered) {
+                    setError('結果を確かめられませんでした。画面を開き直して、今の状態を確かめてください。');
+                }
             },
         });
     };
 
     return (
         <>
-            <Button size="sm" variant={variant} disabled={disabled} onClick={() => setOpen(true)}>
+            <Button size="sm" variant={variant} disabled={disabled} onClick={() => changeOpen(true)}>
                 {label}
             </Button>
             <ConfirmDialog
                 open={open}
-                onOpenChange={setOpen}
+                onOpenChange={changeOpen}
                 title={title}
                 body={body}
                 processing={processing}
+                error={error}
                 buttons={[{ label, variant, onClick: send }]}
             />
         </>

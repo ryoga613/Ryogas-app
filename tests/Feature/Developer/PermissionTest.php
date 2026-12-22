@@ -46,6 +46,10 @@ class PermissionTest extends TestCase
     {
         $blocked = BlockedEmail::query()->create(['email' => 'blocked@a.test']);
 
+        // ログインが切れた人（別のタブでログアウトした、など）
+        $this->delete("/developer/blocked-emails/{$blocked->id}", [], ['X-Inertia' => 'true'])
+            ->assertStatus(303)->assertRedirect(route('login', absolute: false));
+
         $this->actingAs(User::factory()->developer()->suspended()->state(['company_id' => null])->create())
             ->delete("/developer/blocked-emails/{$blocked->id}", [], ['X-Inertia' => 'true'])
             ->assertStatus(303)->assertRedirect(route('login', absolute: false));

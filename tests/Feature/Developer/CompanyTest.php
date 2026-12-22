@@ -12,6 +12,7 @@ use App\Notifications\CompanyApproved;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Markdown;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
@@ -96,6 +97,39 @@ class CompanyTest extends TestCase
         $approve->handle($stale, $developer);
     }
 
+    // 会社の行をロックしてから状態を見る（ロックがないと、同時に押されたとき、2つとも「承認待ち」を読んでしまう）
+    public function test_company_row_is_locked_before_checking_status(): void
+    {
+        Notification::fake();
+        [$company] = $this->pendingCompany();
+        $developer = User::factory()->developer()->create();
+
+        DB::enableQueryLog();
+        app(ApproveCompany::class)->handle($company, $developer);
+        $first = DB::getQueryLog()[0]['query'];
+        DB::disableQueryLog();
+
+        $this->assertStringContainsString('from `companies`', $first);
+        $this->assertStringEndsWith('for update', $first);
+    }
+
+    // メールは、承認が DB で確定してから送る（確定の前に送ると、失敗して取り消されても、メールだけ届いてしまう）
+    public function test_mail_is_sent_after_commit(): void
+    {
+        [$company] = $this->pendingCompany();
+        $developer = User::factory()->developer()->create();
+        $levels = [];
+        Event::listen(MessageSending::class, function () use (&$levels): void {
+            $levels[] = DB::transactionLevel();
+        });
+
+        // テスト自身もトランザクションの中で動くので、その深さとくらべる
+        $outside = DB::transactionLevel();
+        app(ApproveCompany::class)->handle($company, $developer);
+
+        $this->assertSame([$outside], $levels);
+    }
+
     // 管理者のメール認証が済むまで承認できない（打ちまちがえたアドレスの他人に、会社コードを送らないため）
     public function test_company_with_unverified_admin_cannot_be_approved(): void
     {
@@ -130,7 +164,7 @@ class CompanyTest extends TestCase
     // 停止すると、その会社の人は次に画面を開いたときに使えなくなり、再開するとまた使える
     public function test_company_can_be_suspended_and_resumed(): void
     {
-        $company = Company::factory()->create();
+        $company = Company::factory()->create(['approved_at' => '2026-12-01 09:00:00']);
         $member = User::factory()->active()->create(['company_id' => $company->id]);
         $developer = User::factory()->developer()->create();
 
@@ -143,6 +177,8 @@ class CompanyTest extends TestCase
         $this->actingAs($developer)->post("/developer/companies/{$company->id}/resume")
             ->assertSessionHasNoErrors()->assertSessionHas('status', 'company-resumed');
         $this->assertSame(CompanyStatus::Active, $company->refresh()->status);
+        // はじめて承認した日時は、再開しても変わらない
+        $this->assertSame('2026-12-01 09:00:00', $company->approved_at?->format('Y-m-d H:i:s'));
         $this->assertRecorded('company.resumed', $company, $developer);
         $this->actingAs($member->refresh())->get('/dashboard')->assertOk();
     }

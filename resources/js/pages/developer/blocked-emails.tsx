@@ -1,5 +1,5 @@
 import ConfirmActionButton from '@/components/app/confirm-action-button';
-import DeveloperLayout from '@/layouts/developer-layout';
+import DeveloperLayout, { type DeveloperMessage } from '@/layouts/developer-layout';
 
 interface BlockedEmailRow {
     id: string;
@@ -15,9 +15,14 @@ interface BlockedEmailsProps {
     status: string | null;
 }
 
+const messages: Record<string, DeveloperMessage> = {
+    'email-unblocked': { text: '解除しました。このメールアドレスで、また登録できます。', isError: false },
+    'email-already-unblocked': { text: 'このメールアドレスは、もう解除されています。', isError: true },
+};
+
 // 開発者の画面：「知らない人」と報告されて止めたメールアドレスの一覧（画面モックの15章）
 export default function DeveloperBlockedEmails({ blockedEmails, status }: BlockedEmailsProps) {
-    const message = status === 'email-unblocked' ? { text: '解除しました。このメールアドレスで、また登録できます。', isError: false } : null;
+    const message = status ? (messages[status] ?? null) : null;
 
     return (
         <DeveloperLayout title="止めたメールアドレス" message={message}>
