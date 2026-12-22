@@ -766,7 +766,7 @@ class InitialCostCalculatorTest extends TestCase
 
 - [ ] **Step 1:** テスト：403・404・500 で日本語の画面、`/up` が 200、`schedule:list` に `cases:purge`（3:00）と `backup:run`（2:00）がある
 - [ ] **Step 2:** `sail composer require spatie/laravel-backup`。DB を毎日 2:00、14日分残す
-- [ ] **Step 3:** `docs/deploy.md` に書く：本番の `.env`（`APP_ENV=production`、`APP_DEBUG=false`、`APP_URL` は https、DB、`MAIL_*`、`QUEUE_CONNECTION=database`、`SESSION_SECURE_COOKIE=true`）、キューのワーカーとスケジューラーを動かすこと、最初に流すコマンド（`migrate --force`、`db:seed --class=DisclosureTemplateSeeder --force`、`user:make-developer`）。開発者は必ず `user:make-developer` で作る（tinker で `is_developer` だけを付けると status が pending のままになり、会社の登録の知らせが届かない）。あわせて次も書く：クラスを指定しない `db:seed` は本番で流さない。`.env` を `.env.example` から写したままだと `APP_ENV=local` になり、デモデータ（パスワードがこのリポジトリに書いてある管理者と、全部の会社が見える開発者、会社コード K7P2-QX9M）が入ってしまうため。流す前に `php artisan about` で Environment が production かを確かめる
+- [ ] **Step 3:** `docs/deploy.md` に書く：本番の `.env`（`APP_ENV=production`、`APP_DEBUG=false`、`APP_URL` は https、DB、`MAIL_*`、`QUEUE_CONNECTION=database`、`SESSION_SECURE_COOKIE=true`）、キューのワーカーとスケジューラーを動かすこと、最初に流すコマンド（`migrate --force`、`db:seed --class=DisclosureTemplateSeeder --force`、`user:make-developer`）。開発者は必ず `user:make-developer` で作る（tinker で `is_developer` だけを付けると status が pending のままになり、会社の登録の知らせが届かない）。あわせて次も書く：クラスを指定しない `db:seed` は本番で流さない。`.env` を `.env.example` から写したままだと `APP_ENV=local` になり、デモデータ（パスワードがこのリポジトリに書いてある管理者と、会社コード K7P2-QX9M）が入ってしまうため。流す前に `php artisan about` で Environment が production かを確かめる
 - [ ] **Step 4:** `sail test` 全部 PASS、`sail npm run build` が通る → コミット「本番の準備」
 
 ### Task 34: 本番に出す
