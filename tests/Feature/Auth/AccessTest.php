@@ -211,4 +211,24 @@ class AccessTest extends TestCase
         config(['app.contact_email' => null]);
         $this->get('/pending')->assertInertia(fn (Assert $page) => $page->where('contactEmail', null));
     }
+
+    // 全部の画面に渡す auth.user は、画面で使う列だけ。User を丸ごと渡すと、門番が読みこんだ会社（会社コードなど）や、
+    // 本人に見せない列（reported_by など）まで、ブラウザに届いてしまう
+    public function test_only_needed_user_columns_are_sent_to_browser(): void
+    {
+        $visits = [
+            '/dashboard' => User::factory()->active()->create(),
+            '/pending' => User::factory()->pending()->create(),
+            '/developer/companies' => User::factory()->developer()->create(),
+        ];
+
+        foreach ($visits as $url => $user) {
+            $this->actingAs($user)->get($url)->assertOk()->assertInertia(function (Assert $page) use ($url, $user) {
+                $sent = $page->toArray()['props']['auth']['user'];
+
+                $this->assertSame(['id', 'name', 'email', 'email_verified_at'], array_keys($sent), $url);
+                $this->assertSame($user->name, $sent['name'], $url);
+            });
+        }
+    }
 }

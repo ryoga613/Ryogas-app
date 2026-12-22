@@ -28,13 +28,11 @@ export interface SharedData {
     [key: string]: unknown;
 }
 
+// サーバーから届くのは、HandleInertiaRequests の auth.user に書いた列だけ（avatar はまだ列がなく、いつも空）
 export interface User {
     id: number;
     name: string;
     email: string;
     avatar?: string;
     email_verified_at: string | null;
-    created_at: string;
-    updated_at: string;
-    [key: string]: unknown; // This allows for additional properties...
 }

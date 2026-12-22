@@ -46,6 +46,15 @@ export default [
             'prefer-const': 'error',
             // 受け取った引数を書きかえない（呼んだ側の値まで変わるのを防ぐ）
             'no-param-reassign': ['error', { props: true }],
+            // Link の prefetch（マウスを乗せただけで、裏で画面を読みこむ）を禁止する。
+            // 使っている途中で止められた人が、裏の読みこみでログアウトされ、1回しか出ない理由の文を見られなくなるため
+            'no-restricted-syntax': [
+                'error',
+                {
+                    selector: "JSXOpeningElement[name.name='Link'] > JSXAttribute[name.name='prefetch']",
+                    message: 'Link に prefetch はつけない（止められた人に、ログアウトの理由が出なくなるため）。',
+                },
+            ],
         },
     },
     {
