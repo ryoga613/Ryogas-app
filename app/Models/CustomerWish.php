@@ -11,14 +11,14 @@ use Illuminate\Support\Carbon;
  * 希望条件。company_id の列がないので、会社ごとのスコープは案件からたどって守る
  *
  * @property int $id
- * @property int $customer_case_id
+ * @property string $customer_case_id
  * @property int|null $budget
  * @property string|null $area
  * @property string|null $layout
  * @property string|null $move_in_timing
  * @property string|null $must_haves
  * @property WishSource $source
- * @property int|null $created_by
+ * @property string|null $created_by
  * @property Carbon|null $created_at
  */
 class CustomerWish extends Model

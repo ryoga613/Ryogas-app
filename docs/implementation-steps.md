@@ -23,6 +23,11 @@
   - company\_id は `$fillable` に入れない（User の company\_id・role・status も）。親からの作り方（`$case->todos()->create()` など）か、1つずつの代入で入れる
   - 画面から来た ID（案件・物件・管理会社・保証会社など）は、同じ会社のものか必ず確かめる。`Rule::exists('customer_cases', 'id')` だけでは足りない。`Rule::exists` はモデルを通らずに DB を直接見るので、会社ごとのスコープが効かないため。`->where('company_id', $user->company_id)` を足すか、モデルで探す
   - company\_id の列がないモデル（customer\_wishes・cost\_estimate\_items・case\_status\_histories・case\_assignees）は、必ず親（案件・見積もり）から読む（`$case->wishes()` など）。URL で直接 ID を受けない
+- 番号が URL や画面に出るテーブルの id は ULID（table-design の「共通のルール」の13個）
+  - 画面から来た ID は `string` で受ける（`integer` のルールや `int` の型は使わない）。形は `'lowercase'` と `'ulid'` のルールで確かめる。大文字のままだと、MySQL は同じ番号とみなして通すが、`with()` は文字のちがいで相手を見つけられず、リレーションが空になるため
+  - 連番のままのテーブル（customer\_wishes・cost\_estimate\_items など）の id は、URL にも props にも出さない。例外は disclosure\_templates（全社共通のひな形で、番号が見えても困らない。会社設定で選ぶときに使う）
+  - 新しいテーブルの番号が URL や画面に出るなら、`HasUlids` をつけ、`tests/Feature/UlidTest.php` の一覧に足す。リレーションを足したら `tests/Feature/RelationTest.php` にも足す
+  - ULID でも、会社ごとの絞り込みと Policy は必ずつける
 - 保証会社・固定費用・管理会社は消さずに is\_active で止める
 - applications.answers と disclosure\_documents.content は `encrypted:array`
 - 使えるのは、status が active の社員で、会社の status が active のとき。開発者（is\_developer）は開発者用画面だけ
@@ -434,7 +439,7 @@ class RegisterCompanyTest extends TestCase
 
 **Interfaces:**
 
-- Produces: `UpdateCaseBasics::handle(CustomerCase $case, User $by, array $data): void`（nickname・referral\_source・memo）、`AddCustomerWish::handle(CustomerCase $case, User $by, array $data): CustomerWish`、`SyncAssignees::handle(CustomerCase $case, User $by, array $userIds, int $primaryId): void`。どれも Audit `case.updated` と `touchLastAction()`
+- Produces: `UpdateCaseBasics::handle(CustomerCase $case, User $by, array $data): void`（nickname・referral\_source・memo）、`AddCustomerWish::handle(CustomerCase $case, User $by, array $data): CustomerWish`、`SyncAssignees::handle(CustomerCase $case, User $by, array $userIds, string $primaryId): void`。どれも Audit `case.updated` と `touchLastAction()`
 - ルート：`PUT /cases/{case}`、`POST /cases/{case}/wishes`、`PUT /cases/{case}/assignees`
 
 * [ ] **Step 1:** テスト：希望条件を保存すると行が増え古い行は残る。担当を付け替えても主担当はちょうど1人。0人・主担当が選んだ人の中にない、はエラー。営業が自分を外すとエラー（管理者は外せる）
@@ -547,7 +552,7 @@ class RegisterCompanyTest extends TestCase
 
 **Interfaces:**
 
-- ルート（admin だけ）：`/settings/guarantee-companies` と `/settings/fixed-fees` に store・update、`POST …/{id}/toggle`（is\_active）、`POST /settings/fixed-fees/reorder`（id の並び）。画面は `GET /settings/fees`
+- ルート（admin だけ）：`/settings/guarantee-companies` と `/settings/fixed-fees` に store・update、`POST …/{id}/toggle`（is\_active）、`POST /settings/fixed-fees/reorder`（id（ULID）の並び）。画面は `GET /settings/fees`
 
 入力チェック：金額（min\_amount・fixed\_amount・固定費用の amount）は 0〜10,000,000 の整数、initial\_rate は 0〜999.99。
 

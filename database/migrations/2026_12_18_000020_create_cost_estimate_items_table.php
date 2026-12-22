@@ -11,7 +11,7 @@ return new class extends Migration
     {
         Schema::create('cost_estimate_items', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('cost_estimate_id')->constrained()->cascadeOnDelete();
+            $table->foreignUlid('cost_estimate_id')->constrained()->cascadeOnDelete();
             $table->string('code')->nullable(); // 手で足した項目は null
             $table->string('name');
             $table->integer('amount'); // 値引きはマイナスになるので unsigned にしない

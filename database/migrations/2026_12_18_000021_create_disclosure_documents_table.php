@@ -10,16 +10,16 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('disclosure_documents', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('company_id')->constrained()->restrictOnDelete();
-            $table->foreignId('application_id')->constrained()->cascadeOnDelete();
+            $table->ulid('id')->primary();
+            $table->foreignUlid('company_id')->constrained()->restrictOnDelete();
+            $table->foreignUlid('application_id')->constrained()->cascadeOnDelete();
             $table->foreignId('disclosure_template_id')->constrained()->restrictOnDelete();
             $table->string('status'); // Enum DisclosureStatus
             $table->text('content'); // encrypted:array
-            $table->foreignId('takken_user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignUlid('takken_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('finalized_at')->nullable();
-            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
-            $table->foreignId('approved_by')->nullable()->constrained('users')->restrictOnDelete(); // v2
+            $table->foreignUlid('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignUlid('approved_by')->nullable()->constrained('users')->restrictOnDelete(); // v2
             $table->timestamp('approved_at')->nullable();
             $table->timestamps();
         });

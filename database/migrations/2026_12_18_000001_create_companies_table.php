@@ -10,7 +10,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('companies', function (Blueprint $table) {
-            $table->id();
+            $table->ulid('id')->primary();
             $table->string('name');
             $table->string('license_number'); // 宅建業の免許番号（会社の登録のときに必ず入れる）
             $table->string('address')->nullable();

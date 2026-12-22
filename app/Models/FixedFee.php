@@ -3,14 +3,15 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToCompany;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
  * 決まった金額の費用（鍵交換代など）
  *
- * @property int $id
- * @property int $company_id
+ * @property string $id
+ * @property string $company_id
  * @property string|null $code
  * @property string $name
  * @property int $amount
@@ -23,6 +24,7 @@ use Illuminate\Support\Carbon;
 class FixedFee extends Model
 {
     use BelongsToCompany;
+    use HasUlids;
 
     /** @var list<string> */
     protected $fillable = ['code', 'name', 'amount', 'default_on', 'is_active', 'sort_order'];

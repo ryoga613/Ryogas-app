@@ -98,16 +98,17 @@ class RegisterCompanyTest extends TestCase
     public function test_permission_fields_from_request_are_ignored(): void
     {
         Notification::fake();
+        $other = Company::factory()->create();
 
         $this->post('/register/company', $this->validInput([
-            'is_developer' => true, 'role' => 'sales', 'status' => 'suspended', 'company_id' => 999,
+            'is_developer' => true, 'role' => 'sales', 'status' => 'suspended', 'company_id' => $other->id,
         ]));
 
         $user = User::query()->where('email', 'watanabe@a.test')->sole();
         $this->assertFalse($user->is_developer);
         $this->assertSame(UserRole::Admin, $user->role);
         $this->assertSame(UserStatus::Active, $user->status);
-        $this->assertNotSame(999, $user->company_id);
+        $this->assertNotSame($other->id, $user->company_id);
     }
 
     // メールの送信に失敗しても、登録・ログイン・確認画面への移動までは済ませる（確認メールは画面から送り直せる）

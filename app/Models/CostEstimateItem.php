@@ -10,7 +10,7 @@ use Illuminate\Support\Carbon;
  * 見積もりの明細1行。company_id の列がないので、会社ごとのスコープは見積もりからたどって守る
  *
  * @property int $id
- * @property int $cost_estimate_id
+ * @property string $cost_estimate_id
  * @property string|null $code
  * @property string $name
  * @property int $amount

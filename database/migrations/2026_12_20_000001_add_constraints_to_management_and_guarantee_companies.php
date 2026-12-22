@@ -30,7 +30,7 @@ return new class extends Migration
         // is_default が true の行だけ company_id が入り、false の行は NULL になる。
         // ユニーク制約は NULL どうしを同じとみなさないので、false の行はいくつあってもよく、true の行だけが会社に1つになる
         Schema::table('guarantee_companies', function (Blueprint $table) {
-            $table->unsignedBigInteger('default_company_id')->nullable()
+            $table->ulid('default_company_id')->nullable()
                 ->storedAs('IF(is_default, company_id, NULL)')
                 ->after('is_default');
             $table->unique('default_company_id');

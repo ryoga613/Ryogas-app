@@ -10,8 +10,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('customer_cases', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('company_id')->constrained()->restrictOnDelete();
+            $table->ulid('id')->primary();
+            $table->foreignUlid('company_id')->constrained()->restrictOnDelete();
             $table->string('nickname', 50); // 呼び名（検索に使うので暗号化しない）
             $table->string('referral_source')->nullable(); // 紹介元
             $table->text('memo')->nullable();
@@ -20,7 +20,7 @@ return new class extends Migration
             $table->boolean('has_new_contact')->default(false); // 「連絡あり」
             $table->dateTime('last_action_at'); // 最後に対応した日時（急ぎ順に使う）
             $table->softDeletes(); // deleted_at（30日たったら完全削除）
-            $table->foreignId('deleted_by')->nullable()->constrained('users')->restrictOnDelete();
+            $table->foreignUlid('deleted_by')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestamps();
 
             $table->index(['company_id', 'status']);

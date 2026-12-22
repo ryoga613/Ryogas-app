@@ -11,11 +11,11 @@ return new class extends Migration
     {
         Schema::create('audit_logs', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('company_id')->nullable()->constrained()->restrictOnDelete(); // 開発者の操作は null
-            $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignUlid('company_id')->nullable()->constrained()->restrictOnDelete(); // 開発者の操作は null
+            $table->foreignUlid('user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('action'); // case.viewed など
             $table->string('subject_type');
-            $table->unsignedBigInteger('subject_id'); // 案件を完全削除しても残すので外部キーにしない
+            $table->ulid('subject_id'); // 案件を完全削除しても残すので外部キーにしない
             $table->string('ip_address', 45)->nullable();
             $table->timestamp('created_at')->useCurrent();
 

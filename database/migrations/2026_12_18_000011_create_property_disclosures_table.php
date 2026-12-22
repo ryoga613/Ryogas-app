@@ -11,10 +11,10 @@ return new class extends Migration
     {
         Schema::create('property_disclosures', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('company_id')->constrained()->restrictOnDelete();
-            $table->foreignId('property_id')->unique()->constrained()->cascadeOnDelete(); // 1部屋1行
+            $table->foreignUlid('company_id')->constrained()->restrictOnDelete();
+            $table->foreignUlid('property_id')->unique()->constrained()->cascadeOnDelete(); // 1部屋1行
             $table->json('items');
-            $table->foreignId('updated_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignUlid('updated_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
         });
     }

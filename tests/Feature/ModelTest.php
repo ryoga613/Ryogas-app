@@ -17,6 +17,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class ModelTest extends TestCase
@@ -187,7 +188,7 @@ class ModelTest extends TestCase
     {
         $user = User::factory()->active()->create();
 
-        foreach (['role' => 'admin', 'status' => 'active', 'company_id' => 999] as $column => $value) {
+        foreach (['role' => 'admin', 'status' => 'active', 'company_id' => (string) Str::ulid()] as $column => $value) {
             try {
                 $user->fill([$column => $value]);
                 $this->fail("{$column} が一括代入できてしまう");
@@ -203,7 +204,7 @@ class ModelTest extends TestCase
     {
         foreach ([new Property, new CustomerCase, new Application] as $model) {
             try {
-                $model->fill(['company_id' => 999]);
+                $model->fill(['company_id' => (string) Str::ulid()]);
                 $this->fail($model::class.' の company_id が一括代入できてしまう');
             } catch (MassAssignmentException) {
                 $this->addToAssertionCount(1); // 止まったので OK

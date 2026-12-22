@@ -11,7 +11,7 @@ return new class extends Migration
     {
         Schema::create('company_settings', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('company_id')->unique()->constrained()->restrictOnDelete();
+            $table->foreignUlid('company_id')->unique()->constrained()->restrictOnDelete();
             $table->decimal('brokerage_fee_months', 3, 2)->default(1.00); // 仲介手数料は家賃の何か月分か
             $table->decimal('tax_rate', 4, 2)->default(10.00); // 消費税率（%）
             $table->string('proration_method')->default('days_in_month'); // Enum ProrationMethod

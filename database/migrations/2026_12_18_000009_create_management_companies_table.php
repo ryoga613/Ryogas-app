@@ -10,8 +10,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('management_companies', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('company_id')->constrained()->restrictOnDelete();
+            $table->ulid('id')->primary();
+            $table->foreignUlid('company_id')->constrained()->restrictOnDelete();
             $table->string('name');
             $table->string('apply_method'); // Enum ApplyMethod
             $table->string('apply_url')->nullable(); // web なら必須（FormRequest でチェック）

@@ -11,7 +11,7 @@ return new class extends Migration
     {
         Schema::table('users', function (Blueprint $table) {
             // 開発者は会社に属さないので null にできる
-            $table->foreignId('company_id')->nullable()->after('id')->constrained()->restrictOnDelete();
+            $table->foreignUlid('company_id')->nullable()->after('id')->constrained()->restrictOnDelete();
             $table->string('role')->nullable()->after('password'); // Enum UserRole。開発者は null
             // 入れ忘れたときに「使えない人」になるよう、初期値は承認待ちにする
             $table->string('status')->default('pending')->after('role'); // Enum UserStatus
@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('takken_number')->nullable()->after('is_developer'); // 宅建士の登録番号（v1.25）
             $table->timestamp('approved_at')->nullable()->after('takken_number');
             $table->timestamp('reported_at')->nullable()->after('approved_at');
-            $table->foreignId('reported_by')->nullable()->after('reported_at')->constrained('users')->restrictOnDelete();
+            $table->foreignUlid('reported_by')->nullable()->after('reported_at')->constrained('users')->restrictOnDelete();
         });
     }
 

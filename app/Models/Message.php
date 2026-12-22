@@ -7,6 +7,7 @@ use App\Enums\MessageChannel;
 use App\Enums\MessageDirection;
 use App\Models\Concerns\BelongsToCompany;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -14,16 +15,16 @@ use Illuminate\Support\Carbon;
 /**
  * 連絡の記録（LINE・電話・メールなど）
  *
- * @property int $id
- * @property int $company_id
- * @property int|null $customer_case_id
+ * @property string $id
+ * @property string $company_id
+ * @property string|null $customer_case_id
  * @property MessageChannel $channel
  * @property MessageDirection $direction
  * @property Counterpart $counterpart
  * @property string $body
  * @property bool $is_auto
  * @property CarbonImmutable $occurred_at
- * @property int|null $created_by
+ * @property string|null $created_by
  * @property string|null $external_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -31,6 +32,7 @@ use Illuminate\Support\Carbon;
 class Message extends Model
 {
     use BelongsToCompany;
+    use HasUlids;
 
     /** @var list<string> */
     protected $fillable = [

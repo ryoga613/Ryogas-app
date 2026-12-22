@@ -10,8 +10,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('guarantee_companies', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('company_id')->constrained()->restrictOnDelete();
+            $table->ulid('id')->primary();
+            $table->foreignUlid('company_id')->constrained()->restrictOnDelete();
             $table->string('name');
             $table->decimal('initial_rate', 5, 2)->nullable(); // 初回保証料の率（%）
             $table->string('base'); // Enum GuaranteeBase

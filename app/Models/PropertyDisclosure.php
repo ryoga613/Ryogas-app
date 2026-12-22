@@ -11,10 +11,10 @@ use Illuminate\Support\Carbon;
  * 物件ごとの重説の中身（1部屋1行）
  *
  * @property int $id
- * @property int $company_id
- * @property int $property_id
+ * @property string $company_id
+ * @property string $property_id
  * @property array<string, mixed> $items
- * @property int|null $updated_by
+ * @property string|null $updated_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */

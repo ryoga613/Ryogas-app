@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\EstimateType;
 use App\Models\Concerns\BelongsToCompany;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -13,16 +14,16 @@ use Illuminate\Support\Carbon;
 /**
  * 初期費用の見積もり
  *
- * @property int $id
- * @property int $company_id
- * @property int $customer_case_id
- * @property int|null $property_id
+ * @property string $id
+ * @property string $company_id
+ * @property string $customer_case_id
+ * @property string|null $property_id
  * @property string $property_name
  * @property CarbonImmutable $move_in_date
  * @property EstimateType $type
- * @property int|null $guarantee_company_id
+ * @property string|null $guarantee_company_id
  * @property int $total
- * @property int|null $created_by
+ * @property string|null $created_by
  * @property CarbonImmutable|null $sent_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -30,6 +31,7 @@ use Illuminate\Support\Carbon;
 class CostEstimate extends Model
 {
     use BelongsToCompany;
+    use HasUlids;
 
     /** @var list<string> */
     protected $fillable = [

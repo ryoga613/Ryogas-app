@@ -10,16 +10,16 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('todos', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('company_id')->constrained()->restrictOnDelete();
-            $table->foreignId('customer_case_id')->constrained()->cascadeOnDelete();
+            $table->ulid('id')->primary();
+            $table->foreignUlid('company_id')->constrained()->restrictOnDelete();
+            $table->foreignUlid('customer_case_id')->constrained()->cascadeOnDelete();
             $table->string('title', 100);
             $table->date('due_date')->nullable();
             $table->timestamp('completed_at')->nullable(); // 未完了は null
             $table->string('source'); // Enum TodoSource
             $table->string('auto_key')->nullable(); // Enum TodoKey（自動のやることの種類）
-            $table->foreignId('message_id')->nullable()->constrained()->nullOnDelete(); // v1.5
-            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignUlid('message_id')->nullable()->constrained()->nullOnDelete(); // v1.5
+            $table->foreignUlid('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
 
             $table->index(['customer_case_id', 'completed_at', 'due_date']);

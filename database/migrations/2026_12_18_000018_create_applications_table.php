@@ -10,10 +10,10 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('applications', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('company_id')->constrained()->restrictOnDelete();
-            $table->foreignId('customer_case_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('property_id')->constrained()->restrictOnDelete(); // 申込みがある物件は消せない
+            $table->ulid('id')->primary();
+            $table->foreignUlid('company_id')->constrained()->restrictOnDelete();
+            $table->foreignUlid('customer_case_id')->constrained()->cascadeOnDelete();
+            $table->foreignUlid('property_id')->constrained()->restrictOnDelete(); // 申込みがある物件は消せない
             $table->string('method'); // Enum ApplyMethod
             $table->string('status'); // Enum ApplicationStatus
             $table->string('form_token', 40)->nullable()->unique(); // フォーム URL の鍵
@@ -23,7 +23,7 @@ return new class extends Migration
             $table->timestamp('sent_at')->nullable();
             $table->timestamp('result_at')->nullable();
             $table->text('memo')->nullable();
-            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignUlid('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
 
             $table->index(['customer_case_id', 'status']);

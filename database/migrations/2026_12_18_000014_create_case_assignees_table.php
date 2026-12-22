@@ -11,8 +11,8 @@ return new class extends Migration
     {
         Schema::create('case_assignees', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('customer_case_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained()->restrictOnDelete();
+            $table->foreignUlid('customer_case_id')->constrained()->cascadeOnDelete();
+            $table->foreignUlid('user_id')->constrained()->restrictOnDelete();
             $table->boolean('is_primary')->default(false); // 主担当か（1人だけなのは Action で守る）
             $table->timestamps();
 

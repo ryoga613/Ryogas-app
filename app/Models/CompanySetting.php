@@ -13,7 +13,7 @@ use Illuminate\Support\Carbon;
  * 会社ごとの計算ルール（1社1行）
  *
  * @property int $id
- * @property int $company_id
+ * @property string $company_id
  * @property string $brokerage_fee_months
  * @property string $tax_rate
  * @property ProrationMethod $proration_method
