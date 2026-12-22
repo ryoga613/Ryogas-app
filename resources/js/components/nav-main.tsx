@@ -15,7 +15,8 @@ export function NavMain({ items = [] }: { items: NavItem[] }) {
 
                     return (
                         <SidebarMenuItem key={item.title}>
-                            <SidebarMenuButton asChild isActive={isCurrent}>
+                            {/* tooltip：サイドバーをたたんでアイコンだけにしたとき、マウスをのせると名前が出る */}
+                            <SidebarMenuButton asChild isActive={isCurrent} tooltip={item.title}>
                                 {/* aria-current：色が見えない人にも、読み上げソフトで「今の画面」と伝える */}
                                 <Link href={item.url} aria-current={isCurrent ? 'page' : undefined}>
                                     {item.icon && <item.icon />}

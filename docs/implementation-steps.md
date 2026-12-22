@@ -394,8 +394,8 @@ class RegisterCompanyTest extends TestCase
 - 確認のダイアログは、Task 9 で作った `ConfirmDialog`（`open`、`onOpenChange`、`title`、`body`、`buttons`、`processing?`、`error?`。「キャンセル」はいつも出る）を使う
 - 色・文字・部品は 03 の 1章
 
-* Task 11 の前に、共通の枠のうち次のものは済ませた：ログイン後の全部の画面（開発者の画面も）に、同じサイドバーとヘッダーを出す（`DeveloperLayout` の中で `AppLayout` を使う）。メニューの中身は `components/app-sidebar.tsx` の `menuFor()` が、共有 props の `role` と `is_developer` を見て選ぶ。サイドバーのメニュー・名前のメニュー・ロゴの名前は日本語にした
-* 枠でまだ残っているもの：ヘッダーに出る、自分の設定の画面の名前（Profile settings など）、サイドバーを開け閉めするボタンの説明（Toggle Sidebar）、ロゴの絵（Laravel のまま）、使わなくなった部品（`nav-footer.tsx`・`app-header.tsx`・`app-header-layout.tsx`）
+* Task 11 の前に、共通の枠のうち次のものは済ませた：アプリを使える人の全部の画面（開発者の画面も。メール認証と承認待ちの画面はのぞく）に、同じサイドバーとヘッダーを出す（`DeveloperLayout` の中で `AppLayout` を使う）。メニューの中身は `components/app-sidebar.tsx` の `menuFor()` が、共有 props の `role` と `is_developer` を見て選ぶ。サイドバーのメニュー・名前のメニュー・ロゴの名前は日本語にした
+* 枠でまだ残っているもの：ヘッダーに出る、自分の設定の画面の名前（Profile settings など）、サイドバーを開け閉めするボタンの説明（Toggle Sidebar）と、スマホのメニューの読み上げ用の名前（Sidebar Navigation）、ロゴの絵（Laravel のまま）、使わなくなった部品（`nav-footer.tsx`・`app-header.tsx`・`app-header-layout.tsx`）
 * 開発者用のログイン画面のレビューで見つかった、この Task で直すもの：
   * ログアウトしたあとにブラウザの「戻る」を押すと、前の画面の中身がまた見える。Inertia の履歴の暗号化（`config/inertia.php` の `history.encrypt`）と、ログアウトのときの `Inertia::clearHistory()` で直せるか確かめる。お客さんの情報を入れる Task の前に必ず直す
   * ログインしたあとに「戻る」でログイン画面へ戻ると、真っ白になることがある（コンソールに `scrollRegions` のエラー）
