@@ -91,7 +91,7 @@ return [
         'page_paths' => [
 
             // テストの assertInertia が画面のファイルを探す場所。上と同じ理由で小文字の pages にする
-        resource_path('js/pages'),
+            resource_path('js/pages'),
 
         ],
 
