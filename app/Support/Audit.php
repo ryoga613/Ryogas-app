@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\AuditLog;
+use App\Models\BlockedEmail;
 use App\Models\Company;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -32,11 +33,15 @@ final class Audit
         $log->save();
     }
 
-    // 会社そのものなら自分の id、それ以外は company_id の列
+    // 会社そのものなら自分の id、止めたメールアドレスなら報告した会社、それ以外は company_id の列
     private static function companyIdOf(Model $subject): ?string
     {
         if ($subject instanceof Company) {
             return $subject->id;
+        }
+
+        if ($subject instanceof BlockedEmail) {
+            return $subject->reported_company_id;
         }
 
         return $subject->getAttribute('company_id');

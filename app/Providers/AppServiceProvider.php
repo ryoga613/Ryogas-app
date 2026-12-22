@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\Application;
+use App\Models\BlockedEmail;
 use App\Models\Company;
 use App\Models\CustomerCase;
 use App\Models\User;
@@ -40,6 +41,7 @@ class AppServiceProvider extends ServiceProvider
             'application' => Application::class,
             'company' => Company::class,
             'user' => User::class,
+            'blocked_email' => BlockedEmail::class,
         ]);
     }
 }

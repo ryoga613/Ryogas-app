@@ -36,8 +36,7 @@ class CompanyRegistered extends Notification
             ->line(new HtmlString('会社名：'.MailText::escape($this->company->name)))
             ->line(new HtmlString('宅建業の免許番号：'.MailText::escape($this->company->license_number)))
             ->line(new HtmlString('管理者：'.MailText::escape($this->admin->name).'（'.MailText::escape($this->admin->email).'）'))
-            // 開発者用画面は Task 9 で作る
-            ->action('開発者用画面を開く', url('/developer/companies'))
+            ->action('開発者用画面を開く', route('developer.companies'))
             ->line('このメールは送信専用です');
     }
 }
