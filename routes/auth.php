@@ -37,13 +37,17 @@ Route::middleware('guest')->group(function () {
     Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
         ->name('password.request');
 
+    // 登録のあるメールアドレスを機械で大量に調べたり、メールを送らせたりできないように、下の reset-password と合わせて1分に6回まで。
+    // 3つ目の password-reset は数える場所の名前。つけないと、会員登録の回数と混ざる
     Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])
+        ->middleware('throttle:6,1,password-reset')
         ->name('password.email');
 
     Route::get('reset-password/{token}', [NewPasswordController::class, 'create'])
         ->name('password.reset');
 
     Route::post('reset-password', [NewPasswordController::class, 'store'])
+        ->middleware('throttle:6,1,password-reset')
         ->name('password.store');
 });
 

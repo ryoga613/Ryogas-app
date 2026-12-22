@@ -68,8 +68,10 @@ class NewPasswordController extends Controller
             return to_route($loginRoute)->with('status', __($status));
         }
 
+        // 失敗の理由（トークンが無効・その人がいない）は分けずに、同じ文を返す。
+        // $status の文をそのまま出すと、でたらめなトークンを送るだけで、そのメールアドレスの登録があるかがわかってしまう
         throw ValidationException::withMessages([
-            'email' => [__($status)],
+            'email' => [__('passwords.token')],
         ]);
     }
 }
