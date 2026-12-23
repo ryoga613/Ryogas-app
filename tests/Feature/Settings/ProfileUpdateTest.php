@@ -3,6 +3,7 @@
 namespace Tests\Feature\Settings;
 
 use App\Enums\CompanyStatus;
+use App\Http\Requests\Settings\ProfileUpdateRequest;
 use App\Models\BlockedEmail;
 use App\Models\Company;
 use App\Models\User;
@@ -111,6 +112,24 @@ class ProfileUpdateTest extends TestCase
             ->assertInertiaFlashMissing('success');
 
         $this->assertSame('sato2@a.test', $user->refresh()->email);
+    }
+
+    // 保存の途中で、前のアドレスの確認が終わっても、新しいアドレスは未確認にする
+    public function test_new_email_is_unverified_even_if_old_one_is_verified_while_saving(): void
+    {
+        Notification::fake();
+        $user = User::factory()->active()->unverified()->create(['email' => 'mine@a.test']);
+
+        // 入力チェックのあと、保存の前に、別の画面で確認のリンクを開いたことにする
+        $this->app->afterResolving(
+            ProfileUpdateRequest::class,
+            fn () => User::query()->whereKey($user->id)->update(['email_verified_at' => now()]),
+        );
+        $this->actingAs($user)->patch('/settings/profile', ['name' => '佐藤', 'email' => 'other@a.test']);
+
+        $user = $user->fresh();
+        $this->assertSame('other@a.test', $user->email);
+        $this->assertFalse($user->hasVerifiedEmail());
     }
 
     // 止めたメールアドレスには、大文字で入れても変えられない

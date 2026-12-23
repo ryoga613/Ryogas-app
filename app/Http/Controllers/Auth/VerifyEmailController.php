@@ -25,9 +25,12 @@ class VerifyEmailController extends Controller
 
         // 「まだ認証していない」ときだけ、認証済みにする（1回の UPDATE で、確かめるのと書きかえるのを同時に行う）。
         // markEmailAsVerified() は条件なしで保存するので、リンクを同時に2回開くと、両方が上の if を通り、
-        // 管理者に参加の申請が2回届いてしまうため。書きかえられた1回だけが、この先へ進む
+        // 管理者に参加の申請が2回届いてしまうため。書きかえられた1回だけが、この先へ進む。
+        // email も条件に入れるのは、リンクを開いている途中でアドレスが変わったとき、
+        // まだ確かめていない新しいアドレスを、確認済みにしないため
         $changed = User::query()
             ->whereKey($user->id)
+            ->where('email', $user->email)
             ->whereNull('email_verified_at')
             ->update(['email_verified_at' => now()]);
 

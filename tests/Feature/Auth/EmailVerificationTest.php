@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Actions\Company\SendJoinRequest;
 use App\Models\User;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -87,5 +88,24 @@ class EmailVerificationTest extends TestCase
         $this->actingAs($user)->get($verificationUrl);
 
         $this->assertFalse($user->fresh()->hasVerifiedEmail());
+    }
+
+    // リンクを開いている途中（照合のあと、書きかえの前）にアドレスが変わったら、確認済みにしない。
+    // リンクが届いたのは前のアドレスで、変えたあとのアドレスは、まだだれも確かめていないため
+    public function test_email_changed_while_opening_the_link_is_not_verified(): void
+    {
+        $user = User::factory()->active()->unverified()->create(['email' => 'mine@a.test']);
+        $url = URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $user->id, 'hash' => sha1($user->email)]);
+
+        // SendJoinRequest は、リンクの照合のあとに用意される。そこで、別の画面からアドレスを変えたことにする
+        $this->app->resolving(
+            SendJoinRequest::class,
+            fn () => User::query()->whereKey($user->id)->update(['email' => 'other@a.test']),
+        );
+        $this->actingAs($user)->get($url);
+
+        $user = $user->fresh();
+        $this->assertSame('other@a.test', $user->email);
+        $this->assertFalse($user->hasVerifiedEmail());
     }
 }
