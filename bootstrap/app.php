@@ -85,9 +85,15 @@ return Application::configure(basePath: dirname(__DIR__))
             $hasPage = in_array($status, [403, 404, 429, 500], true);
             // 開発中の 500 は、原因を調べられるように、Laravel のくわしい画面のままにする
             $isDebugging = $status === 500 && config()->boolean('app.debug');
-            // 送信の 429（送りすぎ）は、画面を替えると入力した文字が消えるので、ブラウザの lib/toasts.ts が知らせる
-            $isKeptOnScreen = $status === 429 && $request->hasHeader('X-Inertia') && ! $request->isMethod('GET');
-            if (! $hasPage || $isDebugging || $isKeptOnScreen || $request->expectsJson()) {
+            if (! $hasPage || $isDebugging || $request->expectsJson()) {
+                return $response;
+            }
+
+            // ボタンで送信したとき（Inertia の GET 以外）は、画面を替えない。替えると、入力した文字が消え、
+            // URL も送信専用のものに変わって、読みこみ直せなくなる。印をつけて返し、ブラウザの lib/toasts.ts が知らせる
+            if ($request->hasHeader('X-Inertia') && ! $request->isMethod('GET')) {
+                $response->headers->set('X-Show-As-Toast', 'true');
+
                 return $response;
             }
 

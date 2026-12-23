@@ -73,7 +73,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 // どのルートにも合わない URL の受け皿。書かなくてもエラーになるが、そのときは web のミドルウェア（セッションなど）が動かず、
 // だれがログインしているかがわからない。すると、ブラウザが「人が変わった」と思って、履歴の鍵を捨ててしまう（protect-history.ts）。
-// Route::fallback() は GET だけなので、送信も受けるように、同じものを自分で書く。
+// Route::fallback() は GET だけなので、同じものを自分で書く。送信も受けないと、404 ではなく 405（送り方がちがう）になり、
+// 「相手のデータがもうない」という知らせ（lib/toasts.ts）を出せない。
 // 最後の fallback() は「ほかのルートに合わなかったときだけ使う」という印
 Route::match(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], '{fallbackPlaceholder}', fn () => abort(404))
     ->where('fallbackPlaceholder', '.*')

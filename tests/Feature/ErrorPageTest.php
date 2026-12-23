@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
@@ -68,25 +69,39 @@ class ErrorPageTest extends TestCase
         $this->post('/test-error', [], ['X-Inertia' => 'true'])->assertStatus(419)->assertHeaderMissing('X-Inertia');
     }
 
-    // 画面の移動ではない操作（送信など）の 429 は、Inertia の画面にしない。画面が替わると、入力した文字が消えてしまう。
-    // ブラウザの lib/toasts.ts が気づいて、もとの画面のまま知らせる
-    public function test_too_many_submits_is_not_an_inertia_page(): void
+    // ボタンで送信したときのエラーは、画面を替えない。替えると、入力した文字が消え、URL も送信専用のものに変わって、
+    // 読みこみ直せなくなる。印（ヘッダー）をつけて返し、ブラウザの lib/toasts.ts が、もとの画面のまま知らせる
+    public function test_failed_submit_keeps_the_page(): void
     {
-        Route::middleware('web')->post('/test-error', fn () => abort(429));
+        config(['app.debug' => false]);
 
-        $this->post('/test-error', [], ['X-Inertia' => 'true'])->assertStatus(429)->assertHeaderMissing('X-Inertia');
-        $this->assertErrorPage($this->post('/test-error'), 429);
+        foreach ([403, 404, 429, 500] as $status) {
+            Route::middleware('web')->post("/test-error-{$status}", fn () => abort($status));
+
+            $this->post("/test-error-{$status}", [], ['X-Inertia' => 'true'])->assertStatus($status)
+                ->assertHeader('X-Show-As-Toast', 'true')->assertHeaderMissing('X-Inertia');
+        }
+
+        // もうない URL への送信も、同じ（新しい版を出したあと、古い画面のままの人がボタンを押したときなど）
+        foreach (['POST', 'PUT', 'PATCH', 'DELETE'] as $method) {
+            $this->call($method, '/nai/page', server: ['HTTP_X_INERTIA' => 'true'])->assertNotFound()
+                ->assertHeader('X-Show-As-Toast', 'true');
+        }
+
+        // 画面を開いたときは、エラーの画面を出す
+        $version = (string) app(HandleInertiaRequests::class)->version(request());
+        $this->get('/nai/page', ['X-Inertia' => 'true', 'X-Inertia-Version' => $version])->assertNotFound()
+            ->assertHeader('X-Inertia', 'true')->assertHeaderMissing('X-Show-As-Toast');
     }
 
-    // もうない URL に送信したときも、同じ（新しい版を出したあと、古い画面のままの人がボタンを押したときなど）
-    public function test_submitting_to_unknown_url_shows_error_page_with_user(): void
+    // 開発中の 500 は、送信でも、Laravel のくわしい画面を出す（印をつけない）
+    public function test_failed_submit_shows_details_while_developing(): void
     {
-        $user = User::factory()->active()->create();
+        config(['app.debug' => true]);
+        Route::middleware('web')->post('/test-error', fn () => throw new RuntimeException('secret-detail'));
 
-        foreach (['POST', 'PUT', 'PATCH', 'DELETE'] as $method) {
-            $this->assertErrorPage($this->actingAs($user)->call($method, '/nai/page'), 404)
-                ->assertInertia(fn (Assert $page) => $page->where('auth.user.id', $user->id));
-        }
+        $this->post('/test-error', [], ['X-Inertia' => 'true'])->assertStatus(500)
+            ->assertHeaderMissing('X-Show-As-Toast')->assertSee('secret-detail');
     }
 
     // エラーの画面を作れないとき（サーバーで画面のファイルを作り直している間など）は、真っ白にせず、Laravel の画面を出す

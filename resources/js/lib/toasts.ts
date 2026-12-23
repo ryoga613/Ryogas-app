@@ -18,6 +18,13 @@ export function showFailureToast(message: string): void {
     failureToast = toast.error(message, { duration: Infinity, closeButton: true });
 }
 
+const submitErrorMessages: Record<number, string> = {
+    403: 'この操作をする権限がないため、操作できませんでした。',
+    404: '相手のデータがもうないため、操作できませんでした。画面を読みこみ直して、確かめてください。',
+    429: '短い間に何度も操作があったため、操作できませんでした。1分ほど待ってから、もう一度操作してください。',
+    500: 'アプリの中で問題が起きたため、操作できませんでした。時間をおいて、もう一度操作してください。',
+};
+
 /**
  * どの画面でも使う、トースト（画面の下に出る知らせ）の準備。
  *
@@ -37,11 +44,14 @@ export function setUpToasts(): void {
     // 次の操作が始まったら、前の「できませんでした」は消す。残すと、やり直してうまくいったあとや、次にログインした人にも見えてしまう
     router.on('start', dismissFailureToast);
 
-    // 429：短い間に何度も送信したとき。エラーの画面に替えると入力した文字が消えるので、もとの画面のまま知らせる
+    // 送信がエラーになったとき。サーバー（bootstrap/app.php）が印をつけて返すので、もとの画面のまま知らせる。
+    // 印がないとき（開発中の 500 など）は何もしない。Inertia が、エラーの中身を上に重ねて出す
     router.on('invalid', (event) => {
-        if (event.detail.response.status === 429) {
+        const { status, headers } = event.detail.response;
+
+        if (headers['x-show-as-toast'] === 'true') {
             event.preventDefault();
-            showFailureToast('短い間に何度も操作があったため、操作できませんでした。1分ほど待ってから、もう一度操作してください。');
+            showFailureToast(submitErrorMessages[status] ?? submitErrorMessages[500]);
         }
     });
 }
