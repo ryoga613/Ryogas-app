@@ -39,7 +39,7 @@ class RouteProtectionTest extends TestCase
     // ログインは要るが、使えない人も来るルート（ログアウト・メール認証・承認待ち・パスワードの確認）
     private const AUTH_ONLY = [
         'POST logout',
-        'GET verify-email', 'GET verify-email/{id}/{hash}', 'POST email/verification-notification',
+        'GET verify-email', 'PATCH verify-email', 'GET verify-email/{id}/{hash}', 'POST email/verification-notification',
         'GET confirm-password', 'POST confirm-password',
         'GET pending', 'POST pending/join-request',
     ];

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ConfirmablePasswordController;
+use App\Http\Controllers\Auth\CorrectEmailController;
 use App\Http\Controllers\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Auth\EmailVerificationPromptController;
 use App\Http\Controllers\Auth\NewPasswordController;
@@ -59,12 +60,19 @@ Route::middleware('auth')->group(function () {
     Route::get('verify-email', EmailVerificationPromptController::class)
         ->name('verification.notice');
 
+    // 打ちまちがえたメールアドレスを直す。
+    // 知らない人にメールを送り続けられないように、確認メールを送る操作（ここ・下の送り直し・プロフィールの保存）を合わせて、1分に6回まで。
+    // 3つ目の verification-mail は数える場所の名前。つけないと、届いたリンクを開く回数と混ざり、直しすぎた人がリンクを開けなくなる
+    Route::patch('verify-email', CorrectEmailController::class)
+        ->middleware('throttle:6,1,verification-mail')
+        ->name('verification.correct-email');
+
     Route::get('verify-email/{id}/{hash}', VerifyEmailController::class)
         ->middleware(['signed', 'throttle:6,1'])
         ->name('verification.verify');
 
     Route::post('email/verification-notification', [EmailVerificationNotificationController::class, 'store'])
-        ->middleware('throttle:6,1')
+        ->middleware('throttle:6,1,verification-mail')
         ->name('verification.send');
 
     Route::get('confirm-password', [ConfirmablePasswordController::class, 'show'])

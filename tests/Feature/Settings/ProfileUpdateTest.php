@@ -3,6 +3,7 @@
 namespace Tests\Feature\Settings;
 
 use App\Enums\CompanyStatus;
+use App\Http\Requests\Settings\ProfileUpdateRequest;
 use App\Models\BlockedEmail;
 use App\Models\Company;
 use App\Models\User;
@@ -83,7 +84,8 @@ class ProfileUpdateTest extends TestCase
         Notification::assertNothingSent();
 
         $this->actingAs($user)->patch('/settings/profile', ['name' => '佐藤', 'email' => 'sato2@a.test']);
-        Notification::assertSentTo($user->refresh(), VerifyEmail::class);
+        // 古いアドレスではなく、新しいアドレスに送る
+        Notification::assertSentTo($user->fresh(), VerifyEmail::class, fn ($mail, $channels, User $to): bool => $to->email === 'sato2@a.test');
     }
 
     // 保存できたことをトーストで知らせる。メールアドレスを変えたときは、確認メールを送ったことも伝える
@@ -111,6 +113,40 @@ class ProfileUpdateTest extends TestCase
             ->assertInertiaFlashMissing('success');
 
         $this->assertSame('sato2@a.test', $user->refresh()->email);
+    }
+
+    // 保存の途中で、前のアドレスの確認が終わっても、新しいアドレスは未確認にする
+    public function test_new_email_is_unverified_even_if_old_one_is_verified_while_saving(): void
+    {
+        Notification::fake();
+        $user = User::factory()->active()->unverified()->create(['email' => 'mine@a.test']);
+
+        // 入力チェックのあと、保存の前に、別の画面で確認のリンクを開いたことにする
+        $this->app->afterResolving(
+            ProfileUpdateRequest::class,
+            fn () => User::query()->whereKey($user->id)->update(['email_verified_at' => now()]),
+        );
+        $this->actingAs($user)->patch('/settings/profile', ['name' => '佐藤', 'email' => 'other@a.test']);
+
+        $user = $user->fresh();
+        $this->assertSame('other@a.test', $user->email);
+        $this->assertFalse($user->hasVerifiedEmail());
+    }
+
+    // アドレスを変えるたびに確認メールを送るので、知らない人に送り続けられないように、1分に6回までにする。
+    // 確認メールの画面から送る回数と、合わせて数える
+    public function test_changing_email_is_rate_limited(): void
+    {
+        Notification::fake();
+        $user = User::factory()->active()->create();
+
+        foreach (range(1, 6) as $i) {
+            $this->actingAs($user)->patch('/settings/profile', ['name' => '佐藤', 'email' => "sato{$i}@a.test"])->assertRedirect();
+        }
+
+        $this->actingAs($user)->patch('/settings/profile', ['name' => '佐藤', 'email' => 'sato7@a.test'])->assertTooManyRequests();
+        $this->actingAs($user)->patch('/verify-email', ['email' => 'sato7@a.test'])->assertTooManyRequests();
+        $this->assertSame('sato6@a.test', $user->fresh()->email);
     }
 
     // 止めたメールアドレスには、大文字で入れても変えられない
