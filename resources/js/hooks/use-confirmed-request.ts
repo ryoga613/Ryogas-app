@@ -26,7 +26,8 @@ export function useConfirmedRequest() {
             answered = true;
             setOpen(false);
         };
-        // invalid：Inertia の画面ではない答えが返ったとき。419（時間切れ）は、lib/protect-history.ts が理由を知らせる。
+        // invalid：Inertia の画面ではない答えが返ったとき。419（時間切れ）は lib/protect-history.ts、
+        // 429（送りすぎ）は lib/toasts.ts が理由を知らせる。
         // 開発中の 500 などは、Inertia がエラー画面を上に重ねて出す。どちらも、ダイアログは閉じる
         // （開いたままだと、エラー画面の下にかくれたボタンを、見えないまま押せてしまうため）
         const stopListening = router.on('invalid', close);

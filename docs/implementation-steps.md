@@ -408,8 +408,9 @@ class RegisterCompanyTest extends TestCase
   * 「戻る」で真っ白になる問題（`scrollRegions` のエラー）：Inertia 2.0.3 の不具合だったので、`@inertiajs/react` を 2.3.29 に上げた
   * パスワードを変えたら、ログイン中のほかの端末もログアウトさせる（`bootstrap/app.php` の `authenticateSessions()` と、`LogoutWhenPasswordChanged`）
 * 11-3 で作ったもの：
-  * エラーの画面（`pages/errors/error.tsx`）：403・404・429・500 で使う。`bootstrap/app.php` の `withExceptions` が、エラーの返事を差しかえる。開発中（`APP_DEBUG=true`）の 500 は、Laravel のくわしい画面のまま。419 は差しかえない（Inertia の画面にすると `protect-history.ts` が気づけない）
-  * トースト（`components/ui/sonner.tsx`。部品は `sonner`）：うまくいった知らせは、コントローラーで `Inertia::flash('success', '停止しました。')` と書くと出る（`lib/flash-toast.ts`）。失敗や、気をつけてほしいことは、消えると見落とすので、トーストにせず画面の中に出す（`ResultMessage`）
+  * エラーの画面（`pages/errors/error.tsx`）：403・404・429・500 で使う（405 には 404 の文を出す）。`bootstrap/app.php` の `withExceptions` が、エラーの返事を差しかえる。開発中（`APP_DEBUG=true`）の 500 は、Laravel のくわしい画面のまま。419 は差しかえない（Inertia の画面にすると `protect-history.ts` が気づけない）。送信の 429 も、入力した文字が消えないように差しかえず、`lib/toasts.ts` がトーストで知らせる
+  * 確認メールのリンクの期限が切れていたら、403 の画面ではなく、メールを送り直せる画面へ移す（同じ `withExceptions`）
+  * トースト（`components/ui/sonner.tsx`。部品は `sonner`）：うまくいった知らせは、コントローラーで `Inertia::flash('success', '停止しました。')` と書くと出る（`lib/toasts.ts`）。サーバーから送る失敗の理由や、気をつけてほしいことは、消えると見落とすので、トーストにせず画面の中に出す（`ResultMessage`）
 * 開発者用のログイン画面（`pages/developer/login.tsx`）はもう作ってある。「ログインしたままにする」が効かない問題と、パスワードの再設定の画面から開発者用のログイン画面へ戻れない問題は、11-1 で直した
 * [ ] **Step 1:** テスト：各画面が正しい Inertia コンポーネントを返す。存在しない URL で `errors/error`（`bootstrap/app.php` の例外処理で Inertia の画面を返す）
 * [ ] **Step 2:** FAIL → 画面を作る（03 の 2〜5章）→ PASS、`sail npm run build` が通る。Mailpit（http://localhost:8025）で確認メールが日本語で届くのを目で見る → コミット「ログインまわりの画面」

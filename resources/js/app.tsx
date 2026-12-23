@@ -6,8 +6,8 @@ import { createRoot } from 'react-dom/client';
 import { route as routeFn } from 'ziggy-js';
 
 import { Toaster } from '@/components/ui/sonner';
-import { showFlashToasts } from '@/lib/flash-toast';
 import { protectHistory } from '@/lib/protect-history';
+import { setUpToasts } from '@/lib/toasts';
 
 declare global {
     const route: typeof routeFn;
@@ -20,7 +20,7 @@ createInertiaApp({
     resolve: (name) => resolvePageComponent(`./pages/${name}.tsx`, import.meta.glob('./pages/**/*.tsx')),
     setup({ el, App, props }) {
         protectHistory(props.initialPage);
-        showFlashToasts();
+        setUpToasts();
 
         const root = createRoot(el);
 

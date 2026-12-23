@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -49,13 +50,14 @@ class ErrorPageTest extends TestCase
     // 開発中は、原因を調べられるように、Laravel のくわしいエラー画面のままにする
     public function test_unexpected_error_shows_details_only_in_debug(): void
     {
-        Route::middleware('web')->get('/test-error', fn () => throw new RuntimeException('ひみつの中身'));
+        Route::middleware('web')->get('/test-error', fn () => throw new RuntimeException('secret-detail'));
+        // 英字にするのは、props の日本語は「\u3072…」の形で HTML に入り、もれても見つけられないため
 
         config(['app.debug' => true]);
-        $this->get('/test-error')->assertStatus(500)->assertSee('ひみつの中身');
+        $this->get('/test-error')->assertStatus(500)->assertSee('secret-detail');
 
         config(['app.debug' => false]);
-        $this->assertErrorPage($this->get('/test-error'), 500)->assertDontSee('ひみつの中身');
+        $this->assertErrorPage($this->get('/test-error'), 500)->assertDontSee('secret-detail');
     }
 
     // 419（時間切れ）は、Inertia の画面にしない。すると、ブラウザの protect-history.ts が気づけず、データを取り直せなくなる
@@ -64,6 +66,31 @@ class ErrorPageTest extends TestCase
         Route::middleware('web')->post('/test-error', fn () => abort(419));
 
         $this->post('/test-error', [], ['X-Inertia' => 'true'])->assertStatus(419)->assertHeaderMissing('X-Inertia');
+    }
+
+    // 画面の移動ではない操作（送信など）の 429 は、Inertia の画面にしない。画面が替わると、入力した文字が消えてしまう。
+    // ブラウザの lib/toasts.ts が気づいて、もとの画面のまま知らせる
+    public function test_too_many_submits_is_not_an_inertia_page(): void
+    {
+        Route::middleware('web')->post('/test-error', fn () => abort(429));
+
+        $this->post('/test-error', [], ['X-Inertia' => 'true'])->assertStatus(429)->assertHeaderMissing('X-Inertia');
+        $this->assertErrorPage($this->post('/test-error'), 429);
+    }
+
+    // もうない URL に送信したとき（Laravel は 405 を返す）は、404 と同じ文を出す
+    public function test_submitting_to_unknown_url_shows_not_found_page(): void
+    {
+        $this->post('/nai-page')->assertStatus(405)
+            ->assertInertia(fn (Assert $page) => $page->component('errors/error')->where('status', 404));
+    }
+
+    // エラーの画面を作れないとき（サーバーで画面のファイルを作り直している間など）は、真っ白にせず、Laravel の画面を出す
+    public function test_falls_back_to_plain_page_when_error_page_cannot_be_built(): void
+    {
+        Vite::useHotFile('nai')->useBuildDirectory('nai');
+
+        $this->get('/nai-page')->assertNotFound()->assertHeaderMissing('X-Inertia')->assertSee('404');
     }
 
     // JSON をほしがる相手には、画面ではなく JSON を返す

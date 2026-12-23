@@ -12,6 +12,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
@@ -69,21 +70,40 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: HandleInertiaRequests::class);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        // 確認メールのリンクの期限が切れていたら、403 の画面ではなく、メールを送り直せる画面へ
+        $exceptions->render(fn (InvalidSignatureException $exception, Request $request) => $request->routeIs('verification.verify')
+            ? redirect()->route('verification.notice')->with('status', 'verification-link-expired')
+            : null);
+
         // エラーのとき、Laravel の英語の画面ではなく、日本語の画面（pages/errors/error.tsx）を返す。
         // respond は、Laravel がエラーの返事を作ったあとに呼ばれ、それを差しかえられる
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
             $status = $response->getStatusCode();
 
             // 419（時間切れ）は入れない。Inertia の画面にすると、ブラウザの protect-history.ts が気づけず、
-            // データを取り直して知らせることができなくなる
-            $hasPage = in_array($status, [403, 404, 429, 500], true);
+            // データを取り直して知らせることができなくなる。
+            // 405 は、もうない URL にボタンで送信したときなど。画面には 404 と同じ文を出す
+            $hasPage = in_array($status, [403, 404, 405, 429, 500], true);
             // 開発中の 500 は、原因を調べられるように、Laravel のくわしい画面のままにする
             $isDebugging = $status === 500 && config()->boolean('app.debug');
-            if (! $hasPage || $isDebugging || $request->expectsJson()) {
+            // 送信の 429（送りすぎ）は、画面を替えると入力した文字が消えるので、ブラウザの lib/toasts.ts が知らせる
+            $isKeptOnScreen = $status === 429 && $request->hasHeader('X-Inertia') && ! $request->isMethod('GET');
+            if (! $hasPage || $isDebugging || $isKeptOnScreen || $request->expectsJson()) {
                 return $response;
             }
 
-            $page = Inertia::render('errors/error', ['status' => $status])->toResponse($request)->setStatusCode($status);
+            try {
+                $page = Inertia::render('errors/error', ['status' => $status === 405 ? 404 : $status])
+                    ->toResponse($request)
+                    ->setStatusCode($status);
+            } catch (Throwable $e) {
+                // サーバーで画面のファイルを作り直している間などは、エラーの画面も作れない。
+                // ここで止めないと、真っ白な画面になる
+                report($e);
+
+                return $response;
+            }
+
             // 429 の「何秒待てばよいか」（Retry-After）など、エラーが持っているヘッダーを移す
             if ($exception instanceof HttpExceptionInterface) {
                 $page->headers->add($exception->getHeaders());

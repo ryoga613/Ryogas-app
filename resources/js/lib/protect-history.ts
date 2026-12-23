@@ -1,6 +1,6 @@
+import { showFailureToast } from '@/lib/toasts';
 import { type SharedData } from '@/types';
 import { router } from '@inertiajs/react';
-import { toast } from 'sonner';
 
 // Inertia が画面に渡すデータのうち、ここで使うもの
 interface PageData {
@@ -58,7 +58,10 @@ export function protectHistory(initialPage: PageData): void {
         }
         if (user === null) {
             sessionStorage.removeItem(ownerKey);
-            sessionStorage.removeItem(usedByDeveloperKey);
+            // エラーの画面では残す。時間切れの開発者が、そこから「ホームへ戻る」を押したときに、開発者用のログイン画面へ移すため
+            if (page.component !== 'errors/error') {
+                sessionStorage.removeItem(usedByDeveloperKey);
+            }
         } else {
             sessionStorage.setItem(ownerKey, user.id);
             sessionStorage.setItem(usedByDeveloperKey, String(user.is_developer));
@@ -105,14 +108,9 @@ export function protectHistory(initialPage: PageData): void {
                     movedToLogin = userOf(page) === null && new URL(page.url, window.location.origin).pathname !== pathBefore;
                 },
                 // ログイン画面へ移らなければ、操作できたように見えるので、できなかったことを伝える（通信が切れて取り直せなかったときも）。
-                // 見落とさないように、閉じるまで消さない。id があるので、何度起きても1つにまとまる
                 onFinish: () => {
                     if (!movedToLogin) {
-                        toast.error('時間がたったため、操作できませんでした。もう一度操作してください。', {
-                            id: 'expired',
-                            duration: Infinity,
-                            closeButton: true,
-                        });
+                        showFailureToast('時間がたったため、操作できませんでした。もう一度操作してください。');
                     }
                 },
             });
