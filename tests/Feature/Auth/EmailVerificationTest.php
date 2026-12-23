@@ -7,6 +7,7 @@ use Illuminate\Auth\Events\Verified;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class EmailVerificationTest extends TestCase
@@ -20,6 +21,22 @@ class EmailVerificationTest extends TestCase
         $response = $this->actingAs($user)->get('/verify-email');
 
         $response->assertStatus(200);
+    }
+
+    // 使える人が、あとからメールアドレスを変えて打ちまちがえたときは、この画面からプロフィールへ行って直せる。
+    // 承認待ちの人は、プロフィールを開けない（/pending へ移される）ので、リンクを出さない
+    public function test_only_users_who_can_use_the_app_see_link_to_fix_email(): void
+    {
+        $users = [
+            [User::factory()->active()->unverified()->create(), true],
+            [User::factory()->developer()->unverified()->create(), true],
+            [User::factory()->pending()->unverified()->create(), false],
+        ];
+
+        foreach ($users as [$user, $expected]) {
+            $this->actingAs($user)->get('/verify-email')
+                ->assertInertia(fn (Assert $page) => $page->component('auth/verify-email')->where('canEditEmail', $expected));
+        }
     }
 
     public function test_email_can_be_verified(): void

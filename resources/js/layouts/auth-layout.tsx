@@ -52,7 +52,7 @@ export default function AuthLayout({ children, title, description }: AuthLayoutP
             <main className="flex flex-1 justify-center px-5 py-9 md:items-center md:px-10">
                 <div className="w-full max-w-[380px]">
                     <h1 className="text-[27px] leading-snug font-extrabold">{title}</h1>
-                    {description && <p className="text-muted-foreground mt-2 text-[15px]">{description}</p>}
+                    {description && <p className="text-muted-foreground mt-2 text-[15px] [overflow-wrap:anywhere]">{description}</p>}
                     <div className="mt-6 grid gap-6">{children}</div>
                 </div>
             </main>
