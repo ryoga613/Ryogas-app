@@ -36,6 +36,7 @@
     --color-destructive-foreground: var(--destructive-foreground);
 
     --color-success: var(--success);
+    --color-warning: var(--warning);
 
     --color-border: var(--border);
     --color-input: var(--input);
@@ -91,11 +92,14 @@
     --destructive: #b3380b;
     --destructive-foreground: #ffffff;
     --success: #2b6a3f;
+    --warning: #80540a;
     --border: #d5ded2;
     --input: #a9b8ab;
     --ring: #508c63;
     /* 角の丸みのもと。ボタンや入力欄（rounded-md）は、これより 2px 小さい 8px になる */
     --radius: 10px;
+    /* トーストを出す、画面の下からの高さ。スマホでは、下のタブ（64px）の上 */
+    --toast-bottom: 80px;
     --sidebar-background: #122f27;
     --sidebar-foreground: #e0ebe3;
     --sidebar-primary: #dce9ce;
@@ -105,6 +109,22 @@
     --sidebar-hover: #24473b;
     --sidebar-border: #35524a;
     --sidebar-ring: #8fbf9e;
+}
+
+/* キーボードで選んだボタンが、下のタブ（線も入れて 65px）の裏にかくれないように、その分だけ手前で止める */
+html {
+    scroll-padding-bottom: 72px;
+}
+
+/* PC（768px から）では、下のタブがない */
+@media (min-width: 48rem) {
+    :root {
+        --toast-bottom: 24px;
+    }
+
+    html {
+        scroll-padding-bottom: 0;
+    }
 }
 
 @layer base {

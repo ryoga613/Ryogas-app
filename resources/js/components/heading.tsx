@@ -1,10 +1,9 @@
-export default function Heading({ title, description }: { title: string; description?: string }) {
+// 画面の見出し（画面モックの1章：PC は 34px、スマホは 27px）。右に、しぼり込みなどを置ける
+export default function Heading({ title, children }: { title: string; children?: React.ReactNode }) {
     return (
-        <>
-            <div className="mb-8 space-y-0.5">
-                <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-                {description && <p className="text-muted-foreground text-sm">{description}</p>}
-            </div>
-        </>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-[27px] leading-snug font-extrabold md:text-[34px]">{title}</h1>
+            {children}
+        </div>
     );
 }

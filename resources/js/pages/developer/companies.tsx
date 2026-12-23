@@ -2,9 +2,9 @@ import { router, usePage } from '@inertiajs/react';
 
 import ConfirmActionButton from '@/components/app/confirm-action-button';
 import { type ResultMessageContent } from '@/components/app/result-message';
-import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import DeveloperLayout from '@/layouts/developer-layout';
+import { cn } from '@/lib/utils';
 
 type CompanyStatus = 'pending' | 'active' | 'suspended';
 
@@ -23,6 +23,8 @@ interface CompanyRow {
 
 interface CompaniesProps {
     companies: CompanyRow[];
+    // 承認待ちの会社の数。しぼり込んでいても、全体の数
+    pendingCount: number;
     // 今しぼり込んでいる状態。null なら全部
     filter: CompanyStatus | null;
     // 知らせておくことがあるときだけ、操作したすぐあとに入る（うまくいったときの文は、トーストで出す）
@@ -35,8 +37,6 @@ const messages: Record<string, ResultMessageContent> = {
         isError: true,
     },
 };
-
-const badgeVariants: Record<CompanyStatus, BadgeProps['variant']> = { pending: 'default', active: 'secondary', suspended: 'destructive' };
 
 // 状態ごとのボタン。承認待ち → 承認、利用中 → 停止、停止 → 再開
 function CompanyAction({ company }: { company: CompanyRow }) {
@@ -77,8 +77,9 @@ function CompanyAction({ company }: { company: CompanyRow }) {
     }
 }
 
-// 開発者の画面：会社の一覧（画面モックの15章）。せまい画面では縦に並ぶカード、広い画面（lg＝1024px から）では横1列になる
-export default function DeveloperCompanies({ companies, filter, status }: CompaniesProps) {
+// 開発者の画面：会社の一覧（画面モックの15章）。せまい画面では各行の中身を縦に並べ、
+// 広い画面（lg＝1024px から）では横1列にする
+export default function DeveloperCompanies({ companies, pendingCount, filter, status }: CompaniesProps) {
     // 「この会社は承認待ちではありません」など、操作できなかったときの文
     const error = usePage().props.errors.company;
     const message = error ? { text: error, isError: true } : status ? (messages[status] ?? null) : null;
@@ -105,41 +106,57 @@ export default function DeveloperCompanies({ companies, filter, status }: Compan
                 </Select>
             }
         >
+            {pendingCount > 0 && <p className="text-[15px]">承認待ちが {pendingCount}件あります</p>}
+
             {companies.length === 0 ? (
-                <p className="text-muted-foreground py-10 text-center text-sm">会社はありません。</p>
+                <p className="text-muted-foreground py-10 text-center text-[15px]">会社はありません。</p>
             ) : (
-                <ul className="space-y-3 lg:space-y-0 lg:rounded-lg lg:border">
-                    {companies.map((company) => (
-                        <li
-                            key={company.id}
-                            className="grid gap-3 rounded-lg border p-4 text-sm lg:grid-cols-[2fr_1fr_2fr_auto] lg:items-center lg:rounded-none lg:border-x-0 lg:border-t-0 lg:last:border-b-0"
-                        >
-                            <div className="min-w-0 space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-medium break-all">{company.name}</span>
-                                    <Badge variant={badgeVariants[company.status]}>{company.status_label}</Badge>
+                <ul className="border-foreground border-b-border divide-y border-t-2 border-b text-[15px]">
+                    {companies.map((company) => {
+                        const isPending = company.status === 'pending';
+
+                        return (
+                            <li
+                                key={company.id}
+                                className={cn(
+                                    'grid gap-3 px-3 py-4 lg:grid-cols-[8.5rem_2fr_2fr_auto] lg:items-center lg:gap-4',
+                                    // 白くするのは、対応が必要な行だけ
+                                    isPending && 'bg-white',
+                                )}
+                            >
+                                <div className={isPending ? 'text-warning' : 'text-muted-foreground'}>
+                                    <p className="text-2xl leading-tight font-extrabold tabular-nums">
+                                        <span className="sr-only">登録日 </span>
+                                        {company.registered_on}
+                                    </p>
+                                    <p className="text-sm font-bold">{company.status_label}</p>
                                 </div>
-                                <p className="text-muted-foreground break-all">{company.license_number}</p>
-                            </div>
 
-                            <p className="text-muted-foreground">
-                                {company.registered_on} 登録・{company.members_count}人
-                            </p>
+                                <div className="min-w-0">
+                                    <p className="text-lg font-bold break-all">{company.name}</p>
+                                    <p className="text-muted-foreground text-sm break-all">
+                                        {company.license_number} <span className="ml-2 whitespace-nowrap">{company.members_count}人</span>
+                                    </p>
+                                </div>
 
-                            <ul className="min-w-0 space-y-1">
-                                {company.admins.map((admin) => (
-                                    <li key={admin.id} className="break-all">
-                                        {admin.name} <span className="text-muted-foreground">{admin.email}</span>
-                                        {!admin.is_verified && <span className="text-destructive">（メール未確認）</span>}
-                                    </li>
-                                ))}
-                            </ul>
+                                <ul className="min-w-0 space-y-1">
+                                    {company.admins.map((admin) => (
+                                        <li key={admin.id} className="break-all">
+                                            <p>
+                                                {admin.name}
+                                                {!admin.is_verified && <span className="text-destructive">（メール未確認）</span>}
+                                            </p>
+                                            <p className="text-muted-foreground text-sm">{admin.email}</p>
+                                        </li>
+                                    ))}
+                                </ul>
 
-                            <div className="lg:text-right">
-                                <CompanyAction company={company} />
-                            </div>
-                        </li>
-                    ))}
+                                <div className="lg:text-right">
+                                    <CompanyAction company={company} />
+                                </div>
+                            </li>
+                        );
+                    })}
                 </ul>
             )}
         </DeveloperLayout>

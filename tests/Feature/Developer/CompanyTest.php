@@ -202,6 +202,7 @@ class CompanyTest extends TestCase
     // 一覧に渡すのは、決めた項目だけ（会社コードや案件は渡さない）
     public function test_list_sends_only_needed_fields(): void
     {
+        $this->travelTo('2026-12-20');
         $company = Company::factory()->create(['name' => 'A不動産', 'license_number' => '大阪府知事(1)第1号', 'created_at' => '2026-12-01 09:00:00']);
         $admin = User::factory()->admin()->create(['company_id' => $company->id, 'name' => '渡辺', 'email' => 'watanabe@a.test']);
         User::factory()->active()->create(['company_id' => $company->id]);
@@ -219,7 +220,7 @@ class CompanyTest extends TestCase
                 'license_number' => '大阪府知事(1)第1号',
                 'status' => 'active',
                 'status_label' => '利用中',
-                'registered_on' => '2026/12/1',
+                'registered_on' => '12/1',
                 'admins' => [['id' => $admin->id, 'name' => '渡辺', 'email' => 'watanabe@a.test', 'is_verified' => true]],
                 'members_count' => 3,
                 'can_approve' => false,
@@ -241,6 +242,29 @@ class CompanyTest extends TestCase
         $this->assertSame([], $this->listedIds('/developer/companies?status=suspended'));
         $this->assertSame($all, $this->listedIds('/developer/companies?status=unknown'));
         $this->assertSame($all, $this->listedIds('/developer/companies?status[]=pending'));
+    }
+
+    // 登録日は、年がちがうときだけ年も出す
+    public function test_registered_date_has_year_only_when_it_differs(): void
+    {
+        $this->travelTo('2027-01-05');
+        Company::factory()->create(['created_at' => '2026-12-14']);
+
+        $this->actingAs(User::factory()->developer()->create())->get('/developer/companies')
+            ->assertInertia(fn (Assert $page) => $page->where('companies.0.registered_on', '2026/12/14'));
+    }
+
+    // 承認待ちの件数は、しぼり込んでいても、全体の数を出す（しぼっている間に、承認待ちを見落とさないように）
+    public function test_pending_count_ignores_filter(): void
+    {
+        $this->pendingCompany();
+        $this->pendingCompany();
+        Company::factory()->create();
+        $this->actingAs(User::factory()->developer()->create());
+
+        foreach (['', '?status=active'] as $query) {
+            $this->get("/developer/companies{$query}")->assertInertia(fn (Assert $page) => $page->where('pendingCount', 2));
+        }
     }
 
     // 承認のボタンを押せるのは、承認待ちで、管理者のメール認証が済んでいる会社だけ

@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import ConfirmActionButton from '@/components/app/confirm-action-button';
 import ConfirmDialog from '@/components/app/confirm-dialog';
 import ResultMessage, { type ResultMessageContent } from '@/components/app/result-message';
+import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -247,9 +248,9 @@ export default function Members({ applicants, members, suspended, joinCode, stat
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="社員" />
 
-            <div className="w-full max-w-4xl space-y-8 px-4 py-6">
+            <div className="w-full max-w-[960px] space-y-8 px-4 py-6">
                 <div className="space-y-3">
-                    <h1 className="text-xl font-semibold">社員</h1>
+                    <Heading title="社員" />
                     <ResultMessage message={message} />
                 </div>
 

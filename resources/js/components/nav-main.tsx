@@ -1,17 +1,17 @@
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
+import { isCurrentItem } from '@/lib/menu';
 import { type NavItem } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
 
 export function NavMain({ items = [] }: { items: NavItem[] }) {
-    // 「?status=pending」のような、しぼり込みの部分は取って比べる（つけたままだと、しぼり込んだときに今の画面の色が消える）
-    const currentPath = usePage().url.split('?')[0];
+    const { url } = usePage();
 
     return (
         <SidebarGroup className="px-2 py-0">
             <SidebarGroupLabel>メニュー</SidebarGroupLabel>
             <SidebarMenu>
                 {items.map((item) => {
-                    const isCurrent = item.url === currentPath;
+                    const isCurrent = isCurrentItem(item, url);
 
                     return (
                         <SidebarMenuItem key={item.title}>
