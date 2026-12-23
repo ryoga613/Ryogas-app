@@ -113,6 +113,16 @@ class User extends Authenticatable implements MustVerifyEmail
             ->withTimestamps();
     }
 
+    // 確認メールを送る。登録・送り直し・アドレスの変更のどこから送っても、必ずここを通る。
+    // 送った日時を updated_at に残す。最後に送ってから7日は、未確認の登録を消さないため
+    // （registrations:purge-unverified。送った直後に消えると、届いたリンクを押しても先に進めない）
+    public function sendEmailVerificationNotification(): void
+    {
+        $this->touch();
+
+        parent::sendEmailVerificationNotification();
+    }
+
     public function isAdmin(): bool
     {
         return $this->role === UserRole::Admin;

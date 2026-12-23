@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
-// 登録か、最後にアドレスを直してから7日たっても、メールの確認が済まない登録を消すコマンド
+// 最後に確認メールを送ってから7日たっても、確認が済まない登録を消すコマンド
 class PurgeUnverifiedRegistrationsTest extends TestCase
 {
     use RefreshDatabase;
@@ -93,18 +93,22 @@ class PurgeUnverifiedRegistrationsTest extends TestCase
         }
     }
 
-    // アドレスを直したら、その日から7日待つ。直した直後に消えると、届いたリンクを押しても先に進めないため
-    public function test_correcting_email_restarts_the_seven_days(): void
+    // 確認メールを送ったら、その日から7日待つ。送った直後に消えると、届いたリンクを押しても先に進めないため
+    public function test_sending_verification_mail_restarts_the_seven_days(): void
     {
         Notification::fake();
         $company = Company::factory()->pending()->create($this->old());
         $users = [
             '社長' => User::factory()->admin()->unverified()->create(['company_id' => $company->id] + $this->old()),
-            '社員' => User::factory()->pending()->unverified()->create($this->old()),
+            '送り直した社員' => User::factory()->pending()->unverified()->create($this->old()),
+            'アドレスを直した社員' => User::factory()->pending()->unverified()->create($this->old()),
+            '同じアドレスのまま送った社員' => User::factory()->pending()->unverified()->create(['email' => 'same@a.test'] + $this->old()),
         ];
-        foreach (array_values($users) as $i => $user) {
-            $this->actingAs($user)->patch('/verify-email', ['email' => "right{$i}@a.test"])->assertSessionHasNoErrors();
-        }
+        $this->actingAs($users['社長'])->post('/email/verification-notification');
+        $this->actingAs($users['送り直した社員'])->post('/email/verification-notification');
+        $this->actingAs($users['アドレスを直した社員'])->patch('/verify-email', ['email' => 'right@a.test']);
+        $this->actingAs($users['同じアドレスのまま送った社員'])->patch('/verify-email', ['email' => 'same@a.test']);
+        Notification::assertCount(4);
         // コマンドは、だれもログインしていない状態で動く（ログインしていると、その人の会社のデータだけにしぼられる）
         Auth::logout();
 

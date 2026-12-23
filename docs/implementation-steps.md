@@ -46,7 +46,7 @@
 | フォームの回数制限 | throttle:30,1 |
 | 急ぎ順の点数 | 期限切れ +50、連絡あり +40、今日 +30、applying・screening・contract +20、明日 +10、last\_action\_at から3日（72時間）以上 +10。`app/Support/UrgencyScore.php` の定数 |
 | 完全削除 | 削除から30日を過ぎたもの。毎日 3:00 に `cases:purge` |
-| 未確認の登録 | メール認証が済まないまま、登録か、最後にアドレスを直してから7日たった社員・会社。毎日 3:30 に `registrations:purge-unverified` |
+| 未確認の登録 | メール認証が済まないまま、最後に確認メールを送ってから7日たった社員・会社。毎日 3:30 に `registrations:purge-unverified` |
 | バックアップ | 毎日 2:00、14日分 |
 | 初期値の入居日 | 来月の1日 |
 | 申込みの PDF | A4 縦、Noto Sans JP、`storage/fonts/` |
