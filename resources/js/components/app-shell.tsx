@@ -1,12 +1,8 @@
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { useState } from 'react';
 
-interface AppShellProps {
-    children: React.ReactNode;
-    variant?: 'header' | 'sidebar';
-}
-
-export function AppShell({ children, variant = 'header' }: AppShellProps) {
+// 左のメニューを開いているか、たたんでいるかを、ブラウザに覚えさせる
+export function AppShell({ children }: { children: React.ReactNode }) {
     const [isOpen, setIsOpen] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('sidebar') !== 'false' : true));
 
     const handleSidebarChange = (open: boolean) => {
@@ -16,10 +12,6 @@ export function AppShell({ children, variant = 'header' }: AppShellProps) {
             localStorage.setItem('sidebar', String(open));
         }
     };
-
-    if (variant === 'header') {
-        return <div className="flex min-h-screen w-full flex-col">{children}</div>;
-    }
 
     return (
         <SidebarProvider defaultOpen={isOpen} open={isOpen} onOpenChange={handleSidebarChange}>

@@ -9,21 +9,18 @@ export interface BreadcrumbItem {
     href: string;
 }
 
-export interface NavGroup {
-    title: string;
-    items: NavItem[];
-}
-
 export interface NavItem {
     title: string;
     url: string;
     icon?: LucideIcon | null;
-    isActive?: boolean;
+    // 下のタブに出す、短い名前。なければ title
+    shortTitle?: string;
+    // この項目に入る、ほかの画面の URL
+    otherUrls?: string[];
 }
 
 export interface SharedData {
     name: string;
-    quote: { message: string; author: string };
     auth: Auth;
     [key: string]: unknown;
 }

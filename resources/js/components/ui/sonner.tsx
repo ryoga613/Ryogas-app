@@ -6,6 +6,9 @@ export function Toaster() {
         <Sonner
             position="bottom-center"
             theme="light"
+            // スマホでは、下のタブの上に出す（値は app.css）。600px より狭いと mobileOffset、広いと offset が使われる
+            offset={{ bottom: 'var(--toast-bottom)' }}
+            mobileOffset={{ bottom: 'var(--toast-bottom)' }}
             // 読み上げソフト用の名前
             containerAriaLabel="お知らせ"
             toastOptions={{

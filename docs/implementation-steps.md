@@ -386,7 +386,7 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 11: ログインまわりの画面と共通の枠
 
-**Files:** `resources/js/layouts/app-shell.tsx`、`resources/js/pages/auth/{login,register,verify-email,forgot-password,reset-password,pending}.tsx`、`resources/js/components/app/empty-state.tsx`、`resources/js/components/ui/sonner.tsx`、`resources/js/pages/errors/error.tsx`、`resources/css/app.css`、`app/Http/Middleware/HandleInertiaRequests.php`、Test: `tests/Feature/Auth/PagesTest.php`
+**Files:** `resources/js/layouts/app/app-sidebar-layout.tsx`、`resources/js/lib/menu.ts`、`resources/js/components/app/bottom-tabs.tsx`、`resources/js/pages/auth/{login,register,verify-email,forgot-password,reset-password,pending}.tsx`、`resources/js/components/app/empty-state.tsx`、`resources/js/components/ui/sonner.tsx`、`resources/js/pages/errors/error.tsx`、`resources/css/app.css`、`app/Http/Middleware/HandleInertiaRequests.php`、Test: `tests/Feature/Auth/PagesTest.php`
 
 **Interfaces:**
 
@@ -395,8 +395,7 @@ class RegisterCompanyTest extends TestCase
 - 色・文字・部品は 03 の 1章
 
 * PR は4つに分ける。**11-1**：色と文字の土台、ログインまわりの画面（会員登録・ログイン・パスワードの再設定・メール認証・承認待ち）。**11-2**：「戻る」の問題2つと、パスワードを変えたらほかの端末もログアウトさせること（下に書いた）。**11-3**：エラーの画面とトースト（下に書いた）。**11-4**：残りの枠（スマホの下のタブ、自分の設定の日本語化、使わなくなった部品の片づけ）と、開発者の「会社」を 03 の 15章の並べ方にする
-* Task 11 の前に、共通の枠のうち次のものは済ませた：アプリを使える人の全部の画面（開発者の画面も。メール認証と承認待ちの画面はのぞく）に、同じサイドバーとヘッダーを出す（`DeveloperLayout` の中で `AppLayout` を使う）。メニューの中身は `components/app-sidebar.tsx` の `menuFor()` が、共有 props の `role` と `is_developer` を見て選ぶ。サイドバーのメニュー・名前のメニュー・ロゴの名前は日本語にした
-* 枠でまだ残っているもの：ヘッダーに出る、自分の設定の画面の名前（Profile settings など）、サイドバーを開け閉めするボタンの説明（Toggle Sidebar）と、スマホのメニューの読み上げ用の名前（Sidebar Navigation）、使わなくなった部品（`nav-footer.tsx`・`app-header.tsx`・`app-header-layout.tsx`）
+* Task 11 の前に、共通の枠のうち次のものは済ませた：アプリを使える人の全部の画面（開発者の画面も。メール認証と承認待ちの画面はのぞく）に、同じサイドバーとヘッダーを出す（`DeveloperLayout` の中で `AppLayout` を使う）。メニューの中身は `lib/menu.ts` の `menuFor()` が、共有 props の `role` と `is_developer` を見て選ぶ。サイドバーのメニュー・名前のメニュー・ロゴの名前は日本語にした
 * 11-2 で直したもの：
   * ログアウトしたあとに「戻る」を押すと前の画面の中身が見える問題：Inertia の履歴をいつも暗号化し（`config/inertia.php` の `history.encrypt`）、2つのログイン画面を出すときに鍵を捨てさせる（`Inertia::clearHistory()`）。https か localhost でないと暗号化できず、ログインもリンクも、押しても画面が変わらない（スマホの実機で `http://192.168.…` を開いて試すこともできない。実機で見るときは https にする）
   * URL から直接開いた画面は、ブラウザ自身も保存していて「戻る」で見えるので、どの画面にも `Cache-Control: no-store` をつける（`bootstrap/app.php` の `cache.headers:no_store`）
@@ -411,6 +410,12 @@ class RegisterCompanyTest extends TestCase
   * エラーの画面（`pages/errors/error.tsx`）：403・404・429・500 で使う。`bootstrap/app.php` の `withExceptions` が、エラーの返事を差しかえる。開発中（`APP_DEBUG=true`）の 500 は、Laravel のくわしい画面のまま。419 は差しかえない（Inertia の画面にすると `protect-history.ts` が気づけない）。ボタンで送信したときのエラーも差しかえず、もとの画面のまま、`lib/toasts.ts` がトーストで知らせる（画面を替えると、入力した文字が消え、URL も送信専用のものに変わって読みこみ直せなくなる）。サーバーは、返事にヘッダー `X-Show-As-Toast` をつけて伝える
   * 確認メールのリンクの期限が切れていたら、403 の画面ではなく、メールを送り直せる画面へ移す（同じ `withExceptions`）
   * トースト（`components/ui/sonner.tsx`。部品は `sonner`）：うまくいった知らせは、コントローラーで `Inertia::flash('success', '停止しました。')` と書くと出る（`lib/toasts.ts`）。サーバーから送る失敗の理由や、気をつけてほしいことは、消えると見落とすので、トーストにせず画面の中に出す（`ResultMessage`）
+* 11-4 で作ったもの：
+  * メニューの中身は `lib/menu.ts` にまとめ、左のメニュー（PC）と下のタブ（スマホ。`components/app/bottom-tabs.tsx`）の両方で使う。**画面を足すときは、`menuFor()` に1回書けば両方に出る**。タブに出すのは、もうある画面だけ（営業：ホーム・自分、管理者：ホーム・社員、開発者：会社・止めたアドレス・自分）。管理者の「自分の設定」とログアウトは、右上の名前から開く
+  * 会社設定の画面（Task 21〜23）を作ったら、管理者のタブの「社員」を「設定」に替える（画面モックの1章）
+  * 自分の設定（プロフィール・パスワード）を日本語にした。確認メールを送れなかったときは、画面の中に出す
+  * 開発者の「会社」を、画面モックの15章の並べ方にした。画面の見出しは `components/heading.tsx`
+  * トーストは、スマホでは下のタブの上に出す（高さは `app.css` の `--toast-bottom`）
 * 開発者用のログイン画面（`pages/developer/login.tsx`）はもう作ってある。「ログインしたままにする」が効かない問題と、パスワードの再設定の画面から開発者用のログイン画面へ戻れない問題は、11-1 で直した
 * [ ] **Step 1:** テスト：各画面が正しい Inertia コンポーネントを返す。存在しない URL で `errors/error`（`bootstrap/app.php` の例外処理で Inertia の画面を返す）
 * [ ] **Step 2:** FAIL → 画面を作る（03 の 2〜5章）→ PASS、`sail npm run build` が通る。Mailpit（http://localhost:8025）で確認メールが日本語で届くのを目で見る → コミット「ログインまわりの画面」
