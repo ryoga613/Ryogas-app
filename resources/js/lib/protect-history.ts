@@ -67,11 +67,12 @@ export function protectHistory(initialPage: PageData): void {
     };
 
     // 419：時間切れなどで、フォームの合言葉（CSRF トークン）が合わなかったとき。そのままだと、エラーの下に前の画面が残る。
-    // 読みこみ直すと、ログインが切れていればログイン画面へ移り、切れていなければ新しい合言葉で操作し直せる
+    // 今の画面のデータだけを取り直すと、ログインが切れていればログイン画面へ移り、
+    // 切れていなければ、入力した文字を残したまま、新しい合言葉でもう一度送れる
     router.on('invalid', (event) => {
         if (event.detail.response.status === 419) {
             event.preventDefault();
-            window.location.reload();
+            router.reload();
         }
     });
 }
