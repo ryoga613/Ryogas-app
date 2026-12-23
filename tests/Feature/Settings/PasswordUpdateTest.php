@@ -117,7 +117,13 @@ class PasswordUpdateTest extends TestCase
         $member = User::factory()->active()->create();
         $developer = User::factory()->developer()->create();
 
-        foreach ([[$member, '/login', '/dashboard', 'login'], [$developer, '/developer/login', '/developer/companies', 'developer.login']] as [$user, $loginUrl, $page, $loginRoute]) {
+        // 開発者は、URL が developer/ で始まらない画面でも、開発者用のログイン画面へ（ふつうのログイン画面からは入れないため）
+        foreach ([
+            [$member, '/login', '/dashboard', 'login'],
+            [$developer, '/developer/login', '/developer/companies', 'developer.login'],
+            [$developer, '/developer/login', '/settings/password', 'developer.login'],
+        ] as [$user, $loginUrl, $page, $loginRoute]) {
+            $user->update(['password' => Hash::make('password')]);
             $this->post($loginUrl, ['email' => $user->email, 'password' => 'password']);
             Auth::forgetGuards();
             $this->get($page)->assertOk();

@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -58,5 +59,17 @@ class AuthenticationTest extends TestCase
 
         $this->assertGuest();
         $response->assertRedirect('/');
+    }
+
+    // チェックなしでログインしたら、前に残っていた「ログインしたままにする」のクッキーを消す。
+    // 残しておくと、パスワードを変えたときに、頼んでいない人にも有効なクッキーができてしまう
+    public function test_login_without_remember_removes_old_remember_cookie(): void
+    {
+        $user = User::factory()->active()->create();
+        $cookieName = Auth::guard('web')->getRecallerName();
+
+        $this->withCookie($cookieName, 'old-cookie')
+            ->post('/login', ['email' => $user->email, 'password' => 'password'])
+            ->assertCookieExpired($cookieName);
     }
 }

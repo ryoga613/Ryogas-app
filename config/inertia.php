@@ -113,7 +113,8 @@ return [
         // Inertia は「戻る」で早く出せるように、開いた画面の中身（お客さんの名前など）をブラウザの履歴に残す。
         // そのままだと、ログアウトしたあとに「戻る」で見えてしまうので、いつも暗号化する（env で切りかえられないようにする）。
         // 鍵は、ログイン画面を出すときに捨てさせる（AuthenticatedSessionController・Developer\LoginController の create）。
-        // ブラウザの決まりで、https か localhost でしか暗号化されない。本番は必ず https にする
+        // ブラウザの暗号の機能は https か localhost でしか使えず、それ以外（http://192.168.… など）では、
+        // ログインもリンクも、押しても画面が変わらなくなる。本番は必ず https にする
         'encrypt' => true,
 
     ],

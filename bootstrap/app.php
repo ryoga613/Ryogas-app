@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureCompanyMember;
 use App\Http\Middleware\EnsureDeveloper;
 use App\Http\Middleware\EnsureUserCanUseApp;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\LogoutWhenPasswordChanged;
 use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
@@ -25,12 +26,14 @@ return Application::configure(basePath: dirname(__DIR__))
             AddLinkHeadersForPreloadedAssets::class,
         ]);
 
-        // パスワードが変わったら、ログイン中のほかの端末をログアウトさせる（AuthenticateSession）。
+        // パスワードが変わったら、ログイン中のほかの端末をログアウトさせる（下の auth.session）。
         // 画面を開くたびに、セッションに覚えたパスワードの印と、今のパスワードを比べて、ちがえばログイン画面へ送る
         $middleware->authenticateSessions();
 
         // ルートで ->middleware('can-use-app') と書けるように、短い名前をつける
         $middleware->alias([
+            // authenticateSessions() が使う名前。Laravel のものを、開発者を開発者用のログイン画面へ送るものに差しかえる
+            'auth.session' => LogoutWhenPasswordChanged::class,
             'can-use-app' => EnsureUserCanUseApp::class,
             'company-member' => EnsureCompanyMember::class,
             'developer' => EnsureDeveloper::class,

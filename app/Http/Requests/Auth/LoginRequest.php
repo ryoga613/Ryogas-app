@@ -8,6 +8,7 @@ use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -71,6 +72,13 @@ class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($this->throttleKey());
+
+        // チェックなしなら、前に残っていた「ログインしたままにする」のクッキーを消す。残しておくと、
+        // パスワードを変えたとき（PasswordController）に「使っている人」とまちがえて、有効なクッキーを渡してしまう
+        $recallerName = Auth::guard('web')->getRecallerName();
+        if (! $remember && $this->hasCookie($recallerName)) {
+            Cookie::queue(Cookie::forget($recallerName));
+        }
     }
 
     /**
