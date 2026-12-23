@@ -394,12 +394,13 @@ class RegisterCompanyTest extends TestCase
 - 確認のダイアログは、Task 9 で作った `ConfirmDialog`（`open`、`onOpenChange`、`title`、`body`、`buttons`、`processing?`、`error?`。「キャンセル」はいつも出る）を使う
 - 色・文字・部品は 03 の 1章
 
-* PR は3つに分ける。**11-1**：色と文字の土台、ログインまわりの画面（会員登録・ログイン・パスワードの再設定・メール認証・承認待ち）。**11-2**：下の「戻る」の問題2つと、設定の画面でパスワードを変えたら、ログイン中のほかの端末もログアウトさせること（今は、その端末のセッションが切れるまで使える）。**11-3**：残りの枠（スマホの下のタブ、トースト、エラーの画面、自分の設定の日本語化）と、開発者の「会社」を 03 の 15章の並べ方にする
+* PR は3つに分ける。**11-1**：色と文字の土台、ログインまわりの画面（会員登録・ログイン・パスワードの再設定・メール認証・承認待ち）。**11-2**：「戻る」の問題2つと、パスワードを変えたらほかの端末もログアウトさせること（下に書いた）。**11-3**：残りの枠（スマホの下のタブ、トースト、エラーの画面、自分の設定の日本語化）と、開発者の「会社」を 03 の 15章の並べ方にする
 * Task 11 の前に、共通の枠のうち次のものは済ませた：アプリを使える人の全部の画面（開発者の画面も。メール認証と承認待ちの画面はのぞく）に、同じサイドバーとヘッダーを出す（`DeveloperLayout` の中で `AppLayout` を使う）。メニューの中身は `components/app-sidebar.tsx` の `menuFor()` が、共有 props の `role` と `is_developer` を見て選ぶ。サイドバーのメニュー・名前のメニュー・ロゴの名前は日本語にした
 * 枠でまだ残っているもの：ヘッダーに出る、自分の設定の画面の名前（Profile settings など）、サイドバーを開け閉めするボタンの説明（Toggle Sidebar）と、スマホのメニューの読み上げ用の名前（Sidebar Navigation）、使わなくなった部品（`nav-footer.tsx`・`app-header.tsx`・`app-header-layout.tsx`）
-* 開発者用のログイン画面のレビューで見つかった、この Task で直すもの：
-  * ログアウトしたあとにブラウザの「戻る」を押すと、前の画面の中身がまた見える。Inertia の履歴の暗号化（`config/inertia.php` の `history.encrypt`）と、ログアウトのときの `Inertia::clearHistory()` で直せるか確かめる。お客さんの情報を入れる Task の前に必ず直す
-  * ログインしたあとに「戻る」でログイン画面へ戻ると、真っ白になることがある（コンソールに `scrollRegions` のエラー）
+* 11-2 で直したもの：
+  * ログアウトしたあとに「戻る」を押すと前の画面の中身が見える問題：Inertia の履歴をいつも暗号化し（`config/inertia.php` の `history.encrypt`）、2つのログイン画面を出すときに鍵を捨てさせる（`Inertia::clearHistory()`）。https か localhost でしか暗号化されない
+  * 「戻る」で真っ白になる問題（`scrollRegions` のエラー）：Inertia 2.0.3 の不具合だったので、`@inertiajs/react` を 2.3.29 に上げた
+  * パスワードを変えたら、ログイン中のほかの端末もログアウトさせる（`bootstrap/app.php` の `authenticateSessions()`）
 * 開発者用のログイン画面（`pages/developer/login.tsx`）はもう作ってある。「ログインしたままにする」が効かない問題と、パスワードの再設定の画面から開発者用のログイン画面へ戻れない問題は、11-1 で直した
 * [ ] **Step 1:** テスト：各画面が正しい Inertia コンポーネントを返す。存在しない URL で `errors/404`（`bootstrap/app.php` の例外処理で Inertia の画面を返す）
 * [ ] **Step 2:** FAIL → 画面を作る（03 の 2〜5章）→ PASS、`sail npm run build` が通る。Mailpit（http://localhost:8025）で確認メールが日本語で届くのを目で見る → コミット「ログインまわりの画面」
@@ -773,7 +774,7 @@ class InitialCostCalculatorTest extends TestCase
 - [ ] **Step 1:** テスト：403・404・500 で日本語の画面、`/up` が 200、`schedule:list` に `cases:purge`（3:00）と `backup:run`（2:00）がある
 - [ ] **メールをキューで送る：** まだキューになっていないメール（パスワード再設定・メール認証・会社や社員の知らせ）を、全部 `ShouldQueue` にする（設計書の「送信は裏で順番に処理する」のとおり）。今はその場で送るので、パスワード再設定では、登録のあるアドレスだけ返事が遅くなり、登録があるかを当てられるおそれがある（`config/auth.php` の `timebox_duration` は最低の時間を決めるだけで、長くかかる分はそろわない）。パスワード再設定の通知には、`ShouldBeEncrypted`（キューに入れる中身を暗号化する印）もつける。つけないと、パスワードを変えられる本物のトークンが、`jobs` と、送るのに失敗したときの `failed_jobs` に読める形で残り、DB やバックアップを見られる人が、有効な60分の間に他人のパスワードを変えられる。テスト：登録のあるアドレスで再設定を頼むと、メールがキューに入り、`jobs` の中身にトークンが読める形で入っていない。そのあと `config/auth.php` のコメントも直す。`NotifyEach` は「送れた人数」を返し、画面の「メールを送れませんでした」などに使っている。キューにすると、送る前に返事をするので、送れなかったことがその場ではわからない。画面の文と、失敗したメールに気づく方法（`failed_jobs`）も合わせて見直す
 - [ ] **Step 2:** `sail composer require spatie/laravel-backup`。DB を毎日 2:00、14日分残す
-- [ ] **Step 3:** `docs/deploy.md` に書く：本番の `.env`（`APP_ENV=production`、`APP_DEBUG=false`、`APP_URL` は https、DB、`MAIL_*`、`QUEUE_CONNECTION=database`、`SESSION_SECURE_COOKIE=true`）、キューのワーカーとスケジューラーを動かすこと、最初に流すコマンド（`migrate --force`、`db:seed --class=DisclosureTemplateSeeder --force`、`user:make-developer`）。開発者は必ず `user:make-developer` で作る（tinker で `is_developer` だけを付けると status が pending のままになり、会社の登録の知らせが届かない）。あわせて次も書く：クラスを指定しない `db:seed` は本番で流さない。`.env` を `.env.example` から写したままだと `APP_ENV=local` になり、デモデータ（パスワードがこのリポジトリに書いてある管理者と、会社コード K7P2-QX9M）が入ってしまうため。流す前に `php artisan about` で Environment が production かを確かめる
+- [ ] **Step 3:** `docs/deploy.md` に書く：本番の `.env`（`APP_ENV=production`、`APP_DEBUG=false`、`APP_URL` は https（https でないと、画面の履歴が暗号化されず、ログアウトのあとに「戻る」でお客さんの情報が見えてしまう）、DB、`MAIL_*`、`QUEUE_CONNECTION=database`、`SESSION_SECURE_COOKIE=true`）、キューのワーカーとスケジューラーを動かすこと、最初に流すコマンド（`migrate --force`、`db:seed --class=DisclosureTemplateSeeder --force`、`user:make-developer`）。開発者は必ず `user:make-developer` で作る（tinker で `is_developer` だけを付けると status が pending のままになり、会社の登録の知らせが届かない）。あわせて次も書く：クラスを指定しない `db:seed` は本番で流さない。`.env` を `.env.example` から写したままだと `APP_ENV=local` になり、デモデータ（パスワードがこのリポジトリに書いてある管理者と、会社コード K7P2-QX9M）が入ってしまうため。流す前に `php artisan about` で Environment が production かを確かめる
 - [ ] **Step 4:** `sail test` 全部 PASS、`sail npm run build` が通る → コミット「本番の準備」
 
 ### Task 34: 本番に出す

@@ -17,6 +17,9 @@ class LoginController extends Controller
 {
     public function create(Request $request): Response
     {
+        // 履歴に残っている画面の中身を読めなくする。理由は AuthenticatedSessionController::create と同じ
+        Inertia::clearHistory();
+
         return Inertia::render('developer/login', [
             'status' => $request->session()->get('status'),
             // 使っている途中で止められて、ログアウトさせられたときの理由（EnsureUserCanUseApp が入れる）

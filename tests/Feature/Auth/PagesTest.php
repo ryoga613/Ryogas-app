@@ -47,6 +47,22 @@ class PagesTest extends TestCase
         $this->get('/verify-email')->assertOk()->assertInertia(fn (Assert $page) => $page->component('auth/verify-email'));
     }
 
+    // ログアウトしたあとに「戻る」を押しても、前の画面の中身が見えないようにする。
+    // 履歴はどの画面でも暗号化し、ログイン画面が出たら、その鍵をブラウザに捨てさせる
+    public function test_history_is_encrypted_and_login_pages_throw_away_the_key(): void
+    {
+        foreach (['/login', '/developer/login'] as $url) {
+            $page = $this->get($url)->assertOk()->inertiaPage();
+            $this->assertTrue($page['encryptHistory']);
+            $this->assertTrue($page['clearHistory']);
+        }
+
+        // ログイン中の画面では捨てない（捨てると、「戻る」のたびにサーバーに聞き直すことになる）
+        $page = $this->actingAs(User::factory()->active()->create())->get('/dashboard')->assertOk()->inertiaPage();
+        $this->assertTrue($page['encryptHistory']);
+        $this->assertFalse($page['clearHistory']);
+    }
+
     // 「/」には画面を置かず、/dashboard へ送る。そこから先は、/dashboard の門番がその人に合った画面へ送る
     public function test_root_leads_each_person_to_their_own_page(): void
     {
