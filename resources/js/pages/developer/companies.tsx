@@ -133,7 +133,7 @@ export default function DeveloperCompanies({ companies, filter, status }: Compan
                                 {company.admins.map((admin) => (
                                     <li key={admin.id} className="break-all">
                                         {admin.name} <span className="text-muted-foreground">{admin.email}</span>
-                                        {!admin.is_verified && <span className="text-red-600 dark:text-red-400">（メール未確認）</span>}
+                                        {!admin.is_verified && <span className="text-destructive">（メール未確認）</span>}
                                     </li>
                                 ))}
                             </ul>

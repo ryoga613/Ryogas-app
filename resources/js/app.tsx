@@ -4,7 +4,6 @@ import { createInertiaApp } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 import { route as routeFn } from 'ziggy-js';
-import { initializeTheme } from './hooks/use-appearance';
 
 declare global {
     const route: typeof routeFn;
@@ -21,9 +20,7 @@ createInertiaApp({
         root.render(<App {...props} />);
     },
     progress: {
-        color: '#4B5563',
+        // 緑のメニューの上でも、明るい背景の上でも見える色（--ring と同じ）
+        color: '#508C63',
     },
 });
-
-// This will set light / dark mode on load...
-initializeTheme();

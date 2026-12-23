@@ -7,6 +7,7 @@ use App\Models\BlockedEmail;
 use App\Models\Company;
 use App\Models\CustomerCase;
 use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
@@ -43,5 +44,14 @@ class AppServiceProvider extends ServiceProvider
             'user' => User::class,
             'blocked_email' => BlockedEmail::class,
         ]);
+
+        // パスワードの再設定メールのリンク。開発者に送るときだけ、開発者用の画面へ戻るための印（from=developer）をつける。
+        // 印がつくのは本人に届くメールの中だけなので、ほかの人に開発者だとは伝わらない。
+        // 開発者でない人の from は null。null の項目は URL に出ない
+        ResetPassword::createUrlUsing(fn (User $user, string $token): string => route('password.reset', [
+            'token' => $token,
+            'email' => $user->getEmailForPasswordReset(),
+            'from' => $user->is_developer ? 'developer' : null,
+        ]));
     }
 }

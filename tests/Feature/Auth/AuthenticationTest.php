@@ -17,11 +17,12 @@ class AuthenticationTest extends TestCase
         $response->assertStatus(200);
     }
 
-    // スターターキットの新規登録は消した（会社に入っていない社員ができてしまうため）
-    public function test_register_screen_is_removed(): void
+    // スターターキットの新規登録（POST /register）は消した（会社に入っていない社員ができてしまうため）。
+    // 画面（GET /register）はあるので、「その URL では POST を受け付けない（405）」になる
+    public function test_starter_kit_registration_is_removed(): void
     {
-        $this->get('/register')->assertNotFound();
-        $this->post('/register', ['name' => 'a', 'email' => 'a@example.com', 'password' => 'password'])->assertNotFound();
+        $this->post('/register', ['name' => 'a', 'email' => 'a@example.com', 'password' => 'password'])->assertMethodNotAllowed();
+        $this->assertDatabaseMissing('users', ['email' => 'a@example.com']);
     }
 
     public function test_users_can_authenticate_using_the_login_screen(): void

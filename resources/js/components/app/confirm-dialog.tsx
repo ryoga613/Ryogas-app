@@ -66,7 +66,7 @@ export default function ConfirmDialog({
                 <DialogDescription className="[overflow-wrap:anywhere]">{body}</DialogDescription>
                 {children}
                 {error && (
-                    <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
+                    <p role="alert" className="text-destructive text-sm font-medium">
                         {error}
                     </p>
                 )}

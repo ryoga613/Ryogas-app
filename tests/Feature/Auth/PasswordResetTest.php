@@ -71,6 +71,30 @@ class PasswordResetTest extends TestCase
         });
     }
 
+    // 開発者に送るリンクにだけ印をつける。期限が切れていてやり直すときも、開発者用のログイン画面へ戻れるようにするため
+    public function test_only_reset_link_for_developer_has_the_mark(): void
+    {
+        Notification::fake();
+
+        $member = User::factory()->active()->create();
+        $developer = User::factory()->developer()->create();
+
+        foreach ([[$member, null], [$developer, 'developer']] as [$user, $from]) {
+            $this->post('/forgot-password', ['email' => $user->email]);
+
+            Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use ($user, $from): bool {
+                $url = $notification->toMail($user)->actionUrl;
+                parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+                $this->assertSame(url('/reset-password/'.$notification->token), strtok($url, '?'));
+                $this->assertSame($user->email, $query['email']);
+                $this->assertSame($from, $query['from'] ?? null);
+
+                return true;
+            });
+        }
+    }
+
     // 登録があってもなくても、同じ文を返す（文がちがうと、その人がいるかがわかってしまう）
     public function test_invalid_token_and_unknown_email_get_the_same_error(): void
     {

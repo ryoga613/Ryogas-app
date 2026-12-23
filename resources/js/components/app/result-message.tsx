@@ -12,10 +12,7 @@ export default function ResultMessage({ message }: { message: ResultMessageConte
     }
 
     return (
-        <p
-            role={message.isError ? 'alert' : 'status'}
-            className={cn('text-sm font-medium', message.isError ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400')}
-        >
+        <p role={message.isError ? 'alert' : 'status'} className={cn('text-sm font-medium', message.isError ? 'text-destructive' : 'text-success')}>
             {message.text}
         </p>
     );

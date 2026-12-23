@@ -36,7 +36,7 @@ export function AppSidebar() {
     const items = menuFor(auth.user);
 
     return (
-        <Sidebar collapsible="icon" variant="inset">
+        <Sidebar collapsible="icon">
             <SidebarHeader>
                 <SidebarMenu>
                     <SidebarMenuItem>

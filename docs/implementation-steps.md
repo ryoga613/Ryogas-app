@@ -394,13 +394,13 @@ class RegisterCompanyTest extends TestCase
 - 確認のダイアログは、Task 9 で作った `ConfirmDialog`（`open`、`onOpenChange`、`title`、`body`、`buttons`、`processing?`、`error?`。「キャンセル」はいつも出る）を使う
 - 色・文字・部品は 03 の 1章
 
+* PR は3つに分ける。**11-1**：色と文字の土台、ログインまわりの画面（会員登録・ログイン・パスワードの再設定・メール認証・承認待ち）。**11-2**：下の「戻る」の問題2つと、設定の画面でパスワードを変えたら、ログイン中のほかの端末もログアウトさせること（今は、その端末のセッションが切れるまで使える）。**11-3**：残りの枠（スマホの下のタブ、トースト、エラーの画面、自分の設定の日本語化）と、開発者の「会社」を 03 の 15章の並べ方にする
 * Task 11 の前に、共通の枠のうち次のものは済ませた：アプリを使える人の全部の画面（開発者の画面も。メール認証と承認待ちの画面はのぞく）に、同じサイドバーとヘッダーを出す（`DeveloperLayout` の中で `AppLayout` を使う）。メニューの中身は `components/app-sidebar.tsx` の `menuFor()` が、共有 props の `role` と `is_developer` を見て選ぶ。サイドバーのメニュー・名前のメニュー・ロゴの名前は日本語にした
-* 枠でまだ残っているもの：ヘッダーに出る、自分の設定の画面の名前（Profile settings など）、サイドバーを開け閉めするボタンの説明（Toggle Sidebar）と、スマホのメニューの読み上げ用の名前（Sidebar Navigation）、ロゴの絵（Laravel のまま）、使わなくなった部品（`nav-footer.tsx`・`app-header.tsx`・`app-header-layout.tsx`）
+* 枠でまだ残っているもの：ヘッダーに出る、自分の設定の画面の名前（Profile settings など）、サイドバーを開け閉めするボタンの説明（Toggle Sidebar）と、スマホのメニューの読み上げ用の名前（Sidebar Navigation）、使わなくなった部品（`nav-footer.tsx`・`app-header.tsx`・`app-header-layout.tsx`）
 * 開発者用のログイン画面のレビューで見つかった、この Task で直すもの：
   * ログアウトしたあとにブラウザの「戻る」を押すと、前の画面の中身がまた見える。Inertia の履歴の暗号化（`config/inertia.php` の `history.encrypt`）と、ログアウトのときの `Inertia::clearHistory()` で直せるか確かめる。お客さんの情報を入れる Task の前に必ず直す
   * ログインしたあとに「戻る」でログイン画面へ戻ると、真っ白になることがある（コンソールに `scrollRegions` のエラー）
-  * `forgot-password.tsx` の戻るリンクが、開発者用の画面から来た人でも `/login` に行く
-* 開発者用のログイン画面（`pages/developer/login.tsx`）はもう作ってある。`login.tsx` の「ログインしたままにする」は、チェックの値がサーバーに送られておらず効いていないので、作り直すときに直す
+* 開発者用のログイン画面（`pages/developer/login.tsx`）はもう作ってある。「ログインしたままにする」が効かない問題と、パスワードの再設定の画面から開発者用のログイン画面へ戻れない問題は、11-1 で直した
 * [ ] **Step 1:** テスト：各画面が正しい Inertia コンポーネントを返す。存在しない URL で `errors/404`（`bootstrap/app.php` の例外処理で Inertia の画面を返す）
 * [ ] **Step 2:** FAIL → 画面を作る（03 の 2〜5章）→ PASS、`sail npm run build` が通る。Mailpit（http://localhost:8025）で確認メールが日本語で届くのを目で見る → コミット「ログインまわりの画面」
 

@@ -1,62 +1,58 @@
-// Components
 import { Head, useForm } from '@inertiajs/react';
-import { LoaderCircle } from 'lucide-react';
-import { FormEventHandler } from 'react';
+import { FormEventHandler, useRef } from 'react';
 
-import InputError from '@/components/input-error';
+import FormField from '@/components/app/form-field';
+import ResultMessage from '@/components/app/result-message';
+import SubmitButton from '@/components/app/submit-button';
 import TextLink from '@/components/text-link';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/auth-layout';
 
-export default function ForgotPassword({ status }: { status?: string }) {
-    const { data, setData, post, processing, errors } = useForm({
-        email: '',
-    });
+interface ForgotPasswordProps {
+    status: string | null;
+    // 開発者用のログイン画面から来たか（戻るリンクの行き先を選ぶだけ）
+    fromDeveloper: boolean;
+}
+
+export default function ForgotPassword({ status, fromDeveloper }: ForgotPasswordProps) {
+    const { data, setData, post, processing, errors, clearErrors } = useForm({ email: '' });
+    const emailRef = useRef<HTMLInputElement>(null);
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-
-        post(route('password.email'));
+        clearErrors();
+        post(route('password.email'), {
+            // 送信中はボタンが押せなくなり、キーボードの位置（フォーカス）が消えるので、打ち直す欄に戻す
+            onError: () => emailRef.current?.focus(),
+        });
     };
 
     return (
-        <AuthLayout title="Forgot password" description="Enter your email to receive a password reset link">
-            <Head title="Forgot password" />
+        <AuthLayout title="パスワードを忘れた方" description="登録したメールアドレスに、パスワードを決め直すためのリンクを送ります。">
+            <Head title="パスワードを忘れた方" />
 
-            {status && <div className="mb-4 text-center text-sm font-medium text-green-600">{status}</div>}
+            {/* 送っている間は消す。同じ文のままだと、2回目に送ったことが読み上げソフトに伝わらない */}
+            <ResultMessage message={status && !processing ? { text: status, isError: false } : null} />
 
-            <div className="space-y-6">
-                <form onSubmit={submit}>
-                    <div className="grid gap-2">
-                        <Label htmlFor="email">Email address</Label>
-                        <Input
-                            id="email"
-                            type="email"
-                            name="email"
-                            autoComplete="off"
-                            value={data.email}
-                            autoFocus
-                            onChange={(e) => setData('email', e.target.value)}
-                            placeholder="email@example.com"
-                        />
+            <form className="grid gap-5" onSubmit={submit}>
+                <FormField
+                    ref={emailRef}
+                    id="email"
+                    label="メールアドレス"
+                    type="email"
+                    required
+                    autoFocus
+                    autoComplete="email"
+                    value={data.email}
+                    onChange={(e) => setData('email', e.target.value)}
+                    error={errors.email}
+                />
+                <SubmitButton processing={processing}>再設定のメールを送る</SubmitButton>
+            </form>
 
-                        <InputError message={errors.email} />
-                    </div>
-
-                    <div className="my-6 flex items-center justify-start">
-                        <Button className="w-full" disabled={processing}>
-                            {processing && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                            Email password reset link
-                        </Button>
-                    </div>
-                </form>
-
-                <div className="text-muted-foreground space-x-1 text-center text-sm">
-                    <span>Or, return to</span>
-                    <TextLink href={route('login')}>log in</TextLink>
-                </div>
+            <div className="border-t pt-4 text-[15px]">
+                <TextLink href={route(fromDeveloper ? 'developer.login' : 'login')} className="inline-block py-2.5">
+                    ログインに戻る
+                </TextLink>
             </div>
         </AuthLayout>
     );

@@ -19,6 +19,8 @@ class PasswordResetLinkController extends Controller
     {
         return Inertia::render('auth/forgot-password', [
             'status' => $request->session()->get('status'),
+            // 開発者用のログイン画面から来たか。「ログインに戻る」の行き先を選ぶためだけに使う（だれでも URL に書けるので、権限には使わない）
+            'fromDeveloper' => $request->query('from') === 'developer',
         ]);
     }
 
@@ -37,6 +39,7 @@ class PasswordResetLinkController extends Controller
             $request->only('email')
         );
 
-        return back()->with('status', __('A reset link will be sent if the account exists.'));
+        // 登録があるかどうかを教えないため、送っても送らなくても同じ文を出す
+        return back()->with('status', '登録のあるメールアドレスなら、再設定のメールを送りました。');
     }
 }

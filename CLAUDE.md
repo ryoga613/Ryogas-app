@@ -48,7 +48,7 @@ CI（`.github/workflows/`）は、`develop` と `main` への push と PR で ph
 - **全ページ共通の props**: `app/Http/Middleware/HandleInertiaRequests.php` が `name`・`quote`・`auth.user` をすべてのページに渡す。型は `resources/js/types/index.ts` にある。
 - **ルーティング**: `routes/web.php` が `routes/auth.php`（認証のコントローラーは `app/Http/Controllers/Auth`）と `routes/settings.php`（プロフィールとパスワードは `app/Http/Controllers/Settings`）を読み込む。ミドルウェアは `bootstrap/app.php` で登録する（Laravel 11 以降の書き方で、`Kernel.php` はない）。
 - **React でのルート名**: Ziggy がグローバルな `route()` を使えるようにしている（宣言は `app.tsx`）。フロントでは URL を直接書かず、ルート名を使う。
-- **フロントの構成**: `@/` は `resources/js/` を指す。各ページは `resources/js/layouts/` のレイアウトで自分を包む（app はサイドバー版とヘッダー版、ほかに auth と settings）。基本の部品は `components/ui/`（shadcn 風）に、このアプリ用の部品は `components/` の直下に置く。ライトモードとダークモードの切り替えは `hooks/use-appearance.tsx` が担当する。
+- **フロントの構成**: `@/` は `resources/js/` を指す。各ページは `resources/js/layouts/` のレイアウトで自分を包む（app はサイドバー版とヘッダー版、ほかに auth・developer・settings）。基本の部品は `components/ui/`（shadcn 風）に、このアプリ用の部品は `components/` の直下に置く。色はライトモードだけ（ダークモードは作らないので、`dark:` は書かない）。色の決まりは `docs/screen-mockups.md` の1章、値は `resources/css/app.css` にあり、画面では `bg-primary`・`text-destructive` のような名前で使う。
 
 ## テストの注意
 
