@@ -46,6 +46,7 @@
 | フォームの回数制限 | throttle:30,1 |
 | 急ぎ順の点数 | 期限切れ +50、連絡あり +40、今日 +30、applying・screening・contract +20、明日 +10、last\_action\_at から3日（72時間）以上 +10。`app/Support/UrgencyScore.php` の定数 |
 | 完全削除 | 削除から30日を過ぎたもの。毎日 3:00 に `cases:purge` |
+| 未確認の登録 | メール認証が済まないまま7日たった社員・会社。毎日 3:30 に `registrations:purge-unverified` |
 | バックアップ | 毎日 2:00、14日分 |
 | 初期値の入居日 | 来月の1日 |
 | 申込みの PDF | A4 縦、Noto Sans JP、`storage/fonts/` |
@@ -786,8 +787,8 @@ class InitialCostCalculatorTest extends TestCase
 
 **Files:** `docs/deploy.md`、`config/backup.php`、`routes/console.php`、Test: `tests/Feature/ProductionReadinessTest.php`
 
-- [ ] **Step 1:** テスト：403・404・500 で日本語の画面、`/up` が 200、`schedule:list` に `cases:purge`（3:00）と `backup:run`（2:00）がある
-- [ ] **メールをキューで送る：** まだキューになっていないメール（パスワード再設定・メール認証・会社や社員の知らせ）を、全部 `ShouldQueue` にする（設計書の「送信は裏で順番に処理する」のとおり）。今はその場で送るので、パスワード再設定では、登録のあるアドレスだけ返事が遅くなり、登録があるかを当てられるおそれがある（`config/auth.php` の `timebox_duration` は最低の時間を決めるだけで、長くかかる分はそろわない）。パスワード再設定の通知には、`ShouldBeEncrypted`（キューに入れる中身を暗号化する印）もつける。つけないと、パスワードを変えられる本物のトークンが、`jobs` と、送るのに失敗したときの `failed_jobs` に読める形で残り、DB やバックアップを見られる人が、有効な60分の間に他人のパスワードを変えられる。テスト：登録のあるアドレスで再設定を頼むと、メールがキューに入り、`jobs` の中身にトークンが読める形で入っていない。そのあと `config/auth.php` のコメントも直す。`NotifyEach` は「送れた人数」を返し、画面の「メールを送れませんでした」などに使っている。キューにすると、送る前に返事をするので、送れなかったことがその場ではわからない。画面の文と、失敗したメールに気づく方法（`failed_jobs`）も合わせて見直す
+- [ ] **Step 1:** テスト：403・404・500 で日本語の画面、`/up` が 200、`schedule:list` に `cases:purge`（3:00）・`registrations:purge-unverified`（3:30。できている）・`backup:run`（2:00）がある
+- [ ] **メールをキューで送る：** まだキューになっていないメール（パスワード再設定・メール認証・会社や社員の知らせ）を、全部 `ShouldQueue` にする（設計書の「送信は裏で順番に処理する」のとおり）。今はその場で送るので、パスワード再設定では、登録のあるアドレスだけ返事が遅くなり、登録があるかを当てられるおそれがある（`config/auth.php` の `timebox_duration` は最低の時間を決めるだけで、長くかかる分はそろわない）。パスワード再設定の通知には、`ShouldBeEncrypted`（キューに入れる中身を暗号化する印）もつける。つけないと、パスワードを変えられる本物のトークンが、`jobs` と、送るのに失敗したときの `failed_jobs` に読める形で残り、DB やバックアップを見られる人が、有効な60分の間に他人のパスワードを変えられる。テスト：登録のあるアドレスで再設定を頼むと、メールがキューに入り、`jobs` の中身にトークンが読める形で入っていない。メールサーバーにつながらないときも、登録のあるアドレスとないアドレスで、返事が同じになる（今は、あるアドレスだけ 500 になり、登録があるかがわかる。公開の前に必ず直す）。そのあと `config/auth.php` のコメントも直す。`NotifyEach` は「送れた人数」を返し、画面の「メールを送れませんでした」などに使っている。キューにすると、送る前に返事をするので、送れなかったことがその場ではわからない。画面の文と、失敗したメールに気づく方法（`failed_jobs`）も合わせて見直す
 - [ ] **Step 2:** `sail composer require spatie/laravel-backup`。DB を毎日 2:00、14日分残す
 - [ ] **Step 3:** `docs/deploy.md` に書く：本番の `.env`（`APP_ENV=production`、`APP_DEBUG=false`、`APP_URL` は https（https でないと、画面の履歴を暗号化できず、ログインもリンクも動かない）、DB、`MAIL_*`、`QUEUE_CONNECTION=database`、`SESSION_SECURE_COOKIE=true`）、キューのワーカーとスケジューラーを動かすこと、最初に流すコマンド（`migrate --force`、`db:seed --class=DisclosureTemplateSeeder --force`、`user:make-developer`）。開発者は必ず `user:make-developer` で作る（tinker で `is_developer` だけを付けると status が pending のままになり、会社の登録の知らせが届かない）。あわせて次も書く：クラスを指定しない `db:seed` は本番で流さない。`.env` を `.env.example` から写したままだと `APP_ENV=local` になり、デモデータ（パスワードがこのリポジトリに書いてある管理者と、会社コード K7P2-QX9M）が入ってしまうため。流す前に `php artisan about` で Environment が production かを確かめる
 - [ ] **Step 4:** `sail test` 全部 PASS、`sail npm run build` が通る → コミット「本番の準備」
