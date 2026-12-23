@@ -1,7 +1,7 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 
 import ResultMessage, { type ResultMessageContent } from '@/components/app/result-message';
-import { cn } from '@/lib/utils';
+import AppLayout from '@/layouts/app-layout';
 
 interface DeveloperLayoutProps {
     title: string;
@@ -12,46 +12,15 @@ interface DeveloperLayoutProps {
     children: React.ReactNode;
 }
 
-const navItems = [
-    { title: '会社', routeName: 'developer.companies' },
-    { title: '止めたメールアドレス', routeName: 'developer.blocked-emails' },
-    { title: '自分の設定', routeName: 'profile.edit' },
-];
-
-// 開発者の画面（/developer/…）の共通の枠。会社の画面とは別なので、サイドバーは使わない
+// 開発者の画面（/developer/…）の共通の形（見出し・操作の結果・中身）。
+// 外側の枠（サイドバーとヘッダー）は、会社の画面と同じ AppLayout を使う。メニューの中身は app-sidebar.tsx で選ぶ
 export default function DeveloperLayout({ title, message, actions, children }: DeveloperLayoutProps) {
     return (
-        <div className="bg-background min-h-svh">
+        // ヘッダーに出す画面の名前。最後の項目（今の画面）はリンクにならないので、href は使われない
+        <AppLayout breadcrumbs={[{ title, href: '' }]}>
             <Head title={title} />
 
-            <header className="border-b">
-                <nav className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 text-sm">
-                    {navItems.map((item) => {
-                        const isCurrent = route().current(item.routeName);
-
-                        return (
-                            <Link
-                                key={item.routeName}
-                                href={route(item.routeName)}
-                                aria-current={isCurrent ? 'page' : undefined}
-                                className={cn('text-muted-foreground hover:text-foreground py-1', isCurrent && 'text-foreground font-semibold')}
-                            >
-                                {item.title}
-                            </Link>
-                        );
-                    })}
-                    <Link
-                        href={route('logout')}
-                        method="post"
-                        as="button"
-                        className="text-muted-foreground hover:text-foreground cursor-pointer py-1 sm:ml-auto"
-                    >
-                        ログアウト
-                    </Link>
-                </nav>
-            </header>
-
-            <main className="mx-auto max-w-5xl space-y-4 px-4 py-6">
+            <div className="w-full max-w-5xl space-y-4 px-4 py-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <h1 className="text-xl font-semibold">{title}</h1>
                     {actions}
@@ -60,7 +29,7 @@ export default function DeveloperLayout({ title, message, actions, children }: D
                 <ResultMessage message={message} />
 
                 {children}
-            </main>
-        </div>
+            </div>
+        </AppLayout>
     );
 }

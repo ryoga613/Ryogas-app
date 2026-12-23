@@ -80,7 +80,7 @@ function CompanyAction({ company }: { company: CompanyRow }) {
     }
 }
 
-// 開発者の画面：会社の一覧（画面モックの15章）。スマホでは縦に並ぶカード、PC では横1列になる
+// 開発者の画面：会社の一覧（画面モックの15章）。せまい画面では縦に並ぶカード、広い画面（lg＝1024px から）では横1列になる
 export default function DeveloperCompanies({ companies, filter, status }: CompaniesProps) {
     // 「この会社は承認待ちではありません」など、操作できなかったときの文
     const error = usePage().props.errors.company;
@@ -111,11 +111,11 @@ export default function DeveloperCompanies({ companies, filter, status }: Compan
             {companies.length === 0 ? (
                 <p className="text-muted-foreground py-10 text-center text-sm">会社はありません。</p>
             ) : (
-                <ul className="space-y-3 md:space-y-0 md:rounded-lg md:border">
+                <ul className="space-y-3 lg:space-y-0 lg:rounded-lg lg:border">
                     {companies.map((company) => (
                         <li
                             key={company.id}
-                            className="grid gap-3 rounded-lg border p-4 text-sm md:grid-cols-[2fr_1fr_2fr_auto] md:items-center md:rounded-none md:border-x-0 md:border-t-0 md:last:border-b-0"
+                            className="grid gap-3 rounded-lg border p-4 text-sm lg:grid-cols-[2fr_1fr_2fr_auto] lg:items-center lg:rounded-none lg:border-x-0 lg:border-t-0 lg:last:border-b-0"
                         >
                             <div className="min-w-0 space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
@@ -138,7 +138,7 @@ export default function DeveloperCompanies({ companies, filter, status }: Compan
                                 ))}
                             </ul>
 
-                            <div className="md:text-right">
+                            <div className="lg:text-right">
                                 <CompanyAction company={company} />
                             </div>
                         </li>

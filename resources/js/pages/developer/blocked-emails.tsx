@@ -30,18 +30,18 @@ export default function DeveloperBlockedEmails({ blockedEmails, status }: Blocke
             {blockedEmails.length === 0 ? (
                 <p className="text-muted-foreground py-10 text-center text-sm">止めたメールアドレスはありません。</p>
             ) : (
-                <ul className="space-y-3 md:space-y-0 md:rounded-lg md:border">
+                <ul className="space-y-3 lg:space-y-0 lg:rounded-lg lg:border">
                     {blockedEmails.map((blocked) => (
                         <li
                             key={blocked.id}
-                            className="grid gap-3 rounded-lg border p-4 text-sm md:grid-cols-[2fr_2fr_1fr_auto] md:items-center md:rounded-none md:border-x-0 md:border-t-0 md:last:border-b-0"
+                            className="grid gap-3 rounded-lg border p-4 text-sm lg:grid-cols-[2fr_2fr_1fr_auto] lg:items-center lg:rounded-none lg:border-x-0 lg:border-t-0 lg:last:border-b-0"
                         >
                             <span className="font-medium break-all">{blocked.email}</span>
                             <span className="break-all">
                                 {blocked.company_name ?? '（会社なし）'} {blocked.reporter_name && `${blocked.reporter_name}が報告`}
                             </span>
                             <span className="text-muted-foreground">{blocked.reported_at}</span>
-                            <div className="md:text-right">
+                            <div className="lg:text-right">
                                 <ConfirmActionButton
                                     label="解除する"
                                     title={`${blocked.email}を解除しますか？`}

@@ -44,8 +44,10 @@ class HandleInertiaRequests extends Middleware
             'quote' => ['message' => trim($message), 'author' => trim($author)],
             'auth' => [
                 // 全部の画面でブラウザに届くので、画面で使う列だけを書く。User を丸ごと渡すと、can-use-app が読みこんだ
-                // 会社（会社コードなど）まで届いてしまう。列を足すときは、resources/js/types/index.ts の User も直す
-                'user' => $request->user()?->only(['id', 'name', 'email', 'email_verified_at', 'role']),
+                // 会社（会社コードなど）まで届いてしまう。列を足すときは、resources/js/types/index.ts の User も直す。
+                // role・is_developer は、画面でメニューなどの見た目を分けるためだけに使う。使ってよいかを決めるのは、
+                // Laravel の門番（ミドルウェア）と Policy。見せてはいけないデータは、画面でかくさず、ここやコントローラーから渡さない
+                'user' => $request->user()?->only(['id', 'name', 'email', 'email_verified_at', 'role', 'is_developer']),
             ],
         ]);
     }

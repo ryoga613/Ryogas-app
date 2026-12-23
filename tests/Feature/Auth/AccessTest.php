@@ -216,8 +216,10 @@ class AccessTest extends TestCase
             $this->actingAs($user)->get($url)->assertOk()->assertInertia(function (Assert $page) use ($url, $user) {
                 $sent = $page->toArray()['props']['auth']['user'];
 
-                $this->assertSame(['id', 'name', 'email', 'email_verified_at', 'role'], array_keys($sent), $url);
+                $this->assertSame(['id', 'name', 'email', 'email_verified_at', 'role', 'is_developer'], array_keys($sent), $url);
                 $this->assertSame($user->name, $sent['name'], $url);
+                // サイドバーのメニューを選ぶのに使う（true・false で届くこと。1・0 だと TypeScript の型とずれる）
+                $this->assertSame($url === '/developer/companies', $sent['is_developer'], $url);
             });
         }
     }
