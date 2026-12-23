@@ -7,7 +7,10 @@ use App\Enums\UserStatus;
 use App\Models\Company;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -34,49 +37,67 @@ class PurgeUnverifiedRegistrations extends Command
     {
         $limit = CarbonImmutable::now()->subDays(self::DAYS);
 
-        $members = $this->purgeApplicants($limit);
-        [$companies, $failures] = $this->purgeCompanies($limit);
+        [$members, $failedMembers] = $this->purgeEach($this->applicants($limit)->pluck('id'), fn (string $id): int => $this->purgeApplicant($id));
+        [$companies, $failedCompanies] = $this->purgeEach($this->companies($limit)->pluck('id'), fn (string $id): int => $this->purgeCompany($id));
 
         $this->info("未確認の登録を消しました：社員 {$members} 人、会社 {$companies} 社");
 
-        return $failures === 0 ? self::SUCCESS : self::FAILURE;
+        return $failedMembers + $failedCompanies === 0 ? self::SUCCESS : self::FAILURE;
     }
 
-    // 会社コードで参加を申し込んだまま、確認していない人。
-    // 使っている人がアドレスを変えて未確認になっていることもあるので、承認待ち（pending）の人だけにする
-    private function purgeApplicants(CarbonImmutable $limit): int
+    /**
+     * 1件ずつ消す。1件が消せなくても、ほかは消す
+     *
+     * @param  Collection<int, string>  $ids
+     * @param  Closure(string): int  $purge  消した数を返す
+     * @return array{int, int} 消した数と、失敗した数
+     */
+    private function purgeEach(Collection $ids, Closure $purge): array
     {
-        // 条件をつけた1回の DELETE にする。先に探してから消すと、その間に確認が済んだ人まで消してしまうため
+        $deleted = 0;
+        $failed = 0;
+
+        foreach ($ids as $id) {
+            try {
+                $deleted += DB::transaction(fn (): int => $purge($id));
+            } catch (Throwable $e) {
+                report($e);
+                $failed++;
+            }
+        }
+
+        return [$deleted, $failed];
+    }
+
+    /**
+     * 会社コードで参加を申し込んだまま、確認していない人。
+     * 使っている人がアドレスを変えて未確認になっていることもあるので、承認待ち（pending）の人だけにする
+     *
+     * @return Builder<User>
+     */
+    private function applicants(CarbonImmutable $limit): Builder
+    {
         return User::query()
             ->where('status', UserStatus::Pending)
             ->where('is_developer', false)
             ->whereNull('email_verified_at')
-            ->where('created_at', '<', $limit)
-            ->delete();
+            ->where('created_at', '<', $limit);
     }
 
-    /** @return array{int, int} 消した会社の数と、消せなかった会社の数 */
-    private function purgeCompanies(CarbonImmutable $limit): array
+    /** @return Builder<Company> */
+    private function companies(CarbonImmutable $limit): Builder
     {
-        $ids = Company::query()
+        return Company::query()
             ->where('status', CompanyStatus::Pending)
             ->where('created_at', '<', $limit)
-            ->whereDoesntHave('users', fn ($query) => $query->whereNotNull('email_verified_at'))
-            ->pluck('id');
-        $deleted = 0;
-        $failures = 0;
+            ->whereDoesntHave('users', fn ($query) => $query->whereNotNull('email_verified_at'));
+    }
 
-        foreach ($ids as $id) {
-            // 1社が消せなくても、ほかの会社は消す
-            try {
-                $deleted += DB::transaction(fn (): int => $this->purgeCompany($id));
-            } catch (Throwable $e) {
-                report($e);
-                $failures++;
-            }
-        }
-
-        return [$deleted, $failures];
+    private function purgeApplicant(string $id): int
+    {
+        // 探してからここまでの間に、確認が済んだ人を消さないように、消すときにも条件をつける。
+        // 全員をまとめて1回で消さないのは、MySQL が関係のない社員の行までロックして、管理者の操作とぶつかるため
+        return User::query()->whereKey($id)->where('status', UserStatus::Pending)->whereNull('email_verified_at')->delete();
     }
 
     private function purgeCompany(string $id): int

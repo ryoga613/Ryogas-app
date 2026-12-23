@@ -309,7 +309,7 @@ class RegisterCompanyTest extends TestCase
 **Interfaces:**
 
 - Consumes: `JoinCode::normalize`、`NotBlockedEmail`
-- Produces: `JoinCompany::handle(array $input): User`（role sales、status pending）、`NormalizesEmail`（メールアドレスを小文字にして空白を取る trait。登録・参加・プロフィールで使う）、`NotifyEach::send(callable $findUsers, Notification $n): int`（宛先の探し方を受け取り、探すところから1人ずつ送るところまで try の中で動かす。失敗は report して次へ。送れた人数を返す）、`SendJoinRequest::handle(User $member): bool`（管理者の1人にでも届いたら true）
+- Produces: `JoinCompany::handle(array $input): User`（role sales、status pending）、`NormalizesEmail`（メールアドレスを小文字にして空白を取る trait。登録・参加・プロフィール・確認メールの画面で使う）、`NotifyEach::send(callable $findUsers, Notification $n): int`（宛先の探し方を受け取り、探すところから1人ずつ送るところまで try の中で動かす。失敗は report して次へ。送れた人数を返す）、`SendJoinRequest::handle(User $member): bool`（管理者の1人にでも届いたら true）
 - ルート：`POST /register/join`（`throttle:6,1`）
 - 会社は入力チェックではなく、保存の直前に JoinCompany で探す（コードの作り直し・会社の停止とのすきまをなくすため）。
 - 件名には名前を入れない（「参加の申請がありました」）。宛先は、会社が active の、active な管理者だけ

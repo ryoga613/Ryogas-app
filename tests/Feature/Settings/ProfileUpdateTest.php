@@ -84,7 +84,8 @@ class ProfileUpdateTest extends TestCase
         Notification::assertNothingSent();
 
         $this->actingAs($user)->patch('/settings/profile', ['name' => '佐藤', 'email' => 'sato2@a.test']);
-        Notification::assertSentTo($user->refresh(), VerifyEmail::class);
+        // 古いアドレスではなく、新しいアドレスに送る
+        Notification::assertSentTo($user->fresh(), VerifyEmail::class, fn ($mail, $channels, User $to): bool => $to->email === 'sato2@a.test');
     }
 
     // 保存できたことをトーストで知らせる。メールアドレスを変えたときは、確認メールを送ったことも伝える

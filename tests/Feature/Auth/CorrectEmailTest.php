@@ -50,7 +50,8 @@ class CorrectEmailTest extends TestCase
             $user = $user->fresh();
             $this->assertSame("right{$i}@a.test", $user->email, $label);
             $this->assertFalse($user->hasVerifiedEmail(), $label);
-            Notification::assertSentTo($user, VerifyEmail::class);
+            // 古いアドレスではなく、直したあとのアドレスに送る
+            Notification::assertSentTo($user, VerifyEmail::class, fn ($mail, $channels, User $to): bool => $to->email === "right{$i}@a.test");
         }
     }
 

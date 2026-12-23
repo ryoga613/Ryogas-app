@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Company;
 use App\Models\CompanySetting;
+use App\Models\Property;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Scheduling\Schedule;
@@ -87,6 +88,23 @@ class PurgeUnverifiedRegistrationsTest extends TestCase
             $this->assertNotNull($company->fresh(), $label);
             $this->assertSame(1, $company->users()->count(), $label);
         }
+    }
+
+    // 1社が消せなくても、ほかの会社は消し、失敗したことを伝える
+    public function test_one_failure_does_not_stop_the_others(): void
+    {
+        $stuck = Company::factory()->pending()->create($this->old());
+        // 物件が残っていると、外部キーで止まって消せない
+        Property::factory()->create(['company_id' => $stuck->id]);
+        $admin = User::factory()->admin()->unverified()->create(['company_id' => $stuck->id] + $this->old());
+        $other = Company::factory()->pending()->create($this->old());
+
+        $this->artisan('registrations:purge-unverified')->assertFailed();
+
+        // 途中まで消した管理者も、もとに戻る
+        $this->assertModelExists($stuck);
+        $this->assertModelExists($admin);
+        $this->assertModelMissing($other);
     }
 
     // 他人にアドレスを使われていた本人が、消えたあとに登録できる

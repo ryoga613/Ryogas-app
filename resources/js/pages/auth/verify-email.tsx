@@ -1,5 +1,5 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { FormEventHandler, useRef, useState } from 'react';
+import { FormEventHandler, useEffect, useRef, useState } from 'react';
 
 import FormField from '@/components/app/form-field';
 import ResultMessage, { type ResultMessageContent } from '@/components/app/result-message';
@@ -21,6 +21,16 @@ export default function VerifyEmail({ status }: { status: string | null }) {
     const correction = useForm({ email: auth.user.email });
     const [isCorrecting, setIsCorrecting] = useState(false);
     const emailRef = useRef<HTMLInputElement>(null);
+    const openButtonRef = useRef<HTMLButtonElement>(null);
+    const wasCorrecting = useRef(false);
+
+    // 欄を閉じると、押したボタンごと消えて、キーボードの位置（フォーカス）がなくなるので、開くボタンに戻す
+    useEffect(() => {
+        if (wasCorrecting.current && !isCorrecting) {
+            openButtonRef.current?.focus();
+        }
+        wasCorrecting.current = isCorrecting;
+    }, [isCorrecting]);
 
     const submitResend: FormEventHandler = (e) => {
         e.preventDefault();
@@ -69,7 +79,15 @@ export default function VerifyEmail({ status }: { status: string | null }) {
                         error={correction.errors.email}
                     />
                     <SubmitButton processing={correction.processing}>直して、確認メールを送る</SubmitButton>
-                    <Button type="button" variant="outline" size="lg" className="w-full" onClick={() => setIsCorrecting(false)}>
+                    {/* 送っている間は押せなくする。押しても送信は止まらず、エラーだけが見えなくなるため */}
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="lg"
+                        className="w-full"
+                        disabled={correction.processing}
+                        onClick={() => setIsCorrecting(false)}
+                    >
                         やめる
                     </Button>
                 </form>
@@ -78,7 +96,7 @@ export default function VerifyEmail({ status }: { status: string | null }) {
                     <form onSubmit={submitResend}>
                         <SubmitButton processing={resend.processing}>メールをもう一度送る</SubmitButton>
                     </form>
-                    <Button type="button" variant="outline" size="lg" className="w-full" onClick={startCorrecting}>
+                    <Button ref={openButtonRef} type="button" variant="outline" size="lg" className="w-full" onClick={startCorrecting}>
                         メールアドレスを直す
                     </Button>
                 </>
