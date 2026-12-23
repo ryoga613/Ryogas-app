@@ -1,5 +1,5 @@
 import { Head, useForm } from '@inertiajs/react';
-import { FormEventHandler } from 'react';
+import { FormEventHandler, useRef } from 'react';
 
 import FormField from '@/components/app/form-field';
 import ResultMessage from '@/components/app/result-message';
@@ -15,21 +15,27 @@ interface ForgotPasswordProps {
 
 export default function ForgotPassword({ status, fromDeveloper }: ForgotPasswordProps) {
     const { data, setData, post, processing, errors, clearErrors } = useForm({ email: '' });
+    const emailRef = useRef<HTMLInputElement>(null);
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
         clearErrors();
-        post(route('password.email'));
+        post(route('password.email'), {
+            // 送信中はボタンが押せなくなり、キーボードの位置（フォーカス）が消えるので、打ち直す欄に戻す
+            onError: () => emailRef.current?.focus(),
+        });
     };
 
     return (
         <AuthLayout title="パスワードを忘れた方" description="登録したメールアドレスに、パスワードを決め直すためのリンクを送ります。">
             <Head title="パスワードを忘れた方" />
 
-            <ResultMessage message={status ? { text: status, isError: false } : null} />
+            {/* 送っている間は消す。同じ文のままだと、2回目に送ったことが読み上げソフトに伝わらない */}
+            <ResultMessage message={status && !processing ? { text: status, isError: false } : null} />
 
             <form className="grid gap-5" onSubmit={submit}>
                 <FormField
+                    ref={emailRef}
                     id="email"
                     label="メールアドレス"
                     type="email"

@@ -1,6 +1,5 @@
 import AppLogoIcon from '@/components/app-logo-icon';
 import { cn } from '@/lib/utils';
-import { Link } from '@inertiajs/react';
 
 interface AuthLayoutProps {
     children: React.ReactNode;
@@ -15,30 +14,19 @@ const samples = [
     { date: '12/17', when: 'あと2日', name: '佐々木さん', todo: '希望条件を聞く', className: 'text-[#c9d9cf]' },
 ];
 
-function Logo({ className }: { className?: string }) {
-    return (
-        <Link
-            href={route('home')}
-            className={cn(
-                'focus-visible:ring-sidebar-ring flex w-fit items-center gap-3 rounded-md outline-hidden focus-visible:ring-[3px]',
-                className,
-            )}
-        >
-            <AppLogoIcon className="text-sidebar-primary size-6 fill-current" />
-            <span className="text-xl font-extrabold">リョウガズ</span>
-        </Link>
-    );
-}
-
 // ログインの前後の画面（ログイン・会員登録・パスワードの再設定・メール認証・承認待ち）の枠。
 // PC は左右に分け、スマホは上に帯を出す（docs/screen-mockups.md の2章）
 export default function AuthLayout({ children, title, description }: AuthLayoutProps) {
     return (
         <div className="flex min-h-svh flex-col md:flex-row">
-            <div className="bg-sidebar flex flex-col px-5 py-6 text-white md:sticky md:top-0 md:h-svh md:w-1/2 md:px-10 md:py-11 lg:px-14">
-                <Logo />
+            <div className="bg-sidebar flex flex-col gap-8 px-5 py-6 text-white md:sticky md:top-0 md:h-svh md:w-1/2 md:overflow-hidden md:px-10 md:py-11 lg:px-14">
+                {/* ロゴはリンクにしない。行き先の「/」はふつうのログイン画面に着くので、開発者用の画面から来た人が迷ってしまう */}
+                <div className="flex items-center gap-3">
+                    <AppLogoIcon className="text-sidebar-primary size-6 fill-current" />
+                    <span className="text-xl font-extrabold">リョウガズ</span>
+                </div>
                 <div className="my-auto hidden max-w-[460px] md:block">
-                    <p className="mb-8 text-[26px] leading-normal font-extrabold lg:text-[34px]">
+                    <p className="mb-8 text-[24px] leading-normal font-extrabold lg:text-[32px]">
                         今日、だれに何をするか。
                         <br />
                         上から順に見るだけ。

@@ -18,7 +18,10 @@ export default function VerifyEmail({ status }: { status: string | null }) {
         <AuthLayout title="確認メールを送りました" description="メールのリンクを押してください。">
             <Head title="メールアドレスの確認" />
 
-            <ResultMessage message={status === 'verification-link-sent' ? { text: '確認メールをもう一度送りました。', isError: false } : null} />
+            {/* 送っている間は消す。同じ文のままだと、2回目に送ったことが読み上げソフトに伝わらない */}
+            <ResultMessage
+                message={!processing && status === 'verification-link-sent' ? { text: '確認メールをもう一度送りました。', isError: false } : null}
+            />
 
             <form onSubmit={submit}>
                 <SubmitButton processing={processing}>メールをもう一度送る</SubmitButton>

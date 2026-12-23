@@ -20,6 +20,7 @@ createInertiaApp({
         root.render(<App {...props} />);
     },
     progress: {
-        color: '#163B30',
+        // 緑のメニューの上でも、明るい背景の上でも見える色（--ring と同じ）
+        color: '#508C63',
     },
 });

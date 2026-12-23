@@ -8,7 +8,7 @@ import TextLink from '@/components/text-link';
 import AuthLayout from '@/layouts/auth-layout';
 
 interface DeveloperLoginProps {
-    // うまくいった知らせ（「パスワードを再設定しました」など）
+    // うまくいった知らせ（「パスワードを変えました」など）
     status: string | null;
     // 使えないアカウントでログアウトさせられたときの理由
     accountError: string | null;

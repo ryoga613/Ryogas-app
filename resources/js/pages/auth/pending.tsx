@@ -84,12 +84,16 @@ export default function Pending({ state, companyName, status, contactEmail }: Pe
                 ))}
             </div>
 
-            <ResultMessage message={statusMessage} />
+            {/* 送っている間は消す。同じ文のままだと、2回目に送ったことが読み上げソフトに伝わらない */}
+            <ResultMessage message={processing ? null : statusMessage} />
 
             {contactEmail && (
                 <p className="text-[15px]">
                     お問い合わせ：
-                    <a href={`mailto:${contactEmail}`} className="underline underline-offset-4">
+                    <a
+                        href={`mailto:${contactEmail}`}
+                        className="focus-visible:ring-ring rounded-sm underline underline-offset-4 outline-hidden focus-visible:ring-[3px]"
+                    >
                         {contactEmail}
                     </a>
                 </p>

@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/auth-layout';
 
 interface LoginProps {
-    // うまくいった知らせ（「パスワードを再設定しました」など）
+    // うまくいった知らせ（「パスワードを変えました」など）
     status: string | null;
     // 使えないアカウントでログアウトさせられたときの理由
     accountError: string | null;

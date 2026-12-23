@@ -1,5 +1,5 @@
 import { Head, useForm } from '@inertiajs/react';
-import { FormEventHandler } from 'react';
+import { FormEventHandler, useRef } from 'react';
 
 import FormField from '@/components/app/form-field';
 import SubmitButton from '@/components/app/submit-button';
@@ -18,12 +18,15 @@ export default function ResetPassword({ token, email }: ResetPasswordProps) {
         password: '',
         password_confirmation: '',
     });
+    const passwordRef = useRef<HTMLInputElement>(null);
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
         clearErrors();
         post(route('password.store'), {
             onFinish: () => reset('password', 'password_confirmation'),
+            // 送信中はボタンが押せなくなり、キーボードの位置（フォーカス）が消えるので、打ち直す欄に戻す
+            onError: () => passwordRef.current?.focus(),
         });
     };
 
@@ -43,6 +46,7 @@ export default function ResetPassword({ token, email }: ResetPasswordProps) {
                     error={errors.email}
                 />
                 <FormField
+                    ref={passwordRef}
                     id="password"
                     label="新しいパスワード（8文字以上）"
                     type="password"
