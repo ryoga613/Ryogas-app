@@ -34,7 +34,7 @@ class PurgeUnverifiedRegistrations extends Command
     protected $signature = 'registrations:purge-unverified';
 
     /** @var string */
-    protected $description = 'メールアドレスの確認が済まないまま7日たった登録（社員・会社）を消す';
+    protected $description = '最後に確認メールを送ってから7日たっても、確認が済まない登録（社員・会社）を消す';
 
     public function handle(): int
     {
