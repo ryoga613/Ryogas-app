@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Actions\Members\ChangeEmail;
 use App\Enums\CompanyStatus;
 use App\Models\BlockedEmail;
 use App\Models\Company;
@@ -94,6 +95,30 @@ class CorrectEmailTest extends TestCase
             ->assertRedirect(route('dashboard', absolute: false));
 
         $this->assertSame('sato@a.test', $user->fresh()->email);
+        Notification::assertNothingSent();
+    }
+
+    // 直すボタンを押したのとほぼ同時に、別のタブで確認が終わったら、確認済みのままにする。
+    // 未確認に戻すと、管理者が承認できなくなり、もう一度確認すると参加の申請も2通届く
+    public function test_email_verified_at_the_same_time_stays_verified(): void
+    {
+        Notification::fake();
+        $user = User::factory()->pending()->unverified()->create(['email' => 'sato@a.test']);
+        // ChangeEmail は、ログイン中の人を読んだあとに用意される。そこで、別のタブで確認が終わったことにする
+        $this->app->resolving(
+            ChangeEmail::class,
+            fn () => User::query()->whereKey($user->id)->update(['email_verified_at' => now()]),
+        );
+
+        foreach (['同じアドレス' => 'sato@a.test', '別のアドレス' => 'other@a.test'] as $label => $email) {
+            User::query()->whereKey($user->id)->update(['email_verified_at' => null]);
+
+            $this->actingAs($user->fresh())->patch('/verify-email', ['email' => $email])
+                ->assertRedirect(route('dashboard', absolute: false));
+
+            $this->assertTrue($user->fresh()->hasVerifiedEmail(), $label);
+            $this->assertSame('sato@a.test', $user->fresh()->email, $label);
+        }
         Notification::assertNothingSent();
     }
 

@@ -15,16 +15,18 @@ class CorrectEmailController extends Controller
 {
     public function __invoke(CorrectEmailRequest $request, #[CurrentUser] User $user, ChangeEmail $changeEmail): RedirectResponse
     {
-        // 確認が済んだ人は、プロフィールから変える（使える人だけが開ける）
+        $email = $request->validated('email');
+        $sentStatus = $email === $user->email ? 'verification-link-sent' : 'verification-email-changed';
+
+        $mailSent = $changeEmail->handle($user, $email, onlyIfUnverified: true);
+
+        // 確認が済んだ人は、ここでは変えられない（プロフィールから変える）。
+        // ほぼ同時に別のタブで確認が終わることもあるので、ChangeEmail が読み直した、最新の状態で見る
         if ($user->hasVerifiedEmail()) {
             return redirect()->intended(route('dashboard', absolute: false));
         }
 
-        $email = $request->validated('email');
-        $sentStatus = $email === $user->email ? 'verification-link-sent' : 'verification-email-changed';
-
         // 文は pages/auth/verify-email.tsx にある
-        return redirect()->route('verification.notice')
-            ->with('status', $changeEmail->handle($user, $email) ? $sentStatus : 'verification-mail-failed');
+        return redirect()->route('verification.notice')->with('status', $mailSent ? $sentStatus : 'verification-mail-failed');
     }
 }
