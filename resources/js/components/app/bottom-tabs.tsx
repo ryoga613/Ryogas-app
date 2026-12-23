@@ -10,7 +10,7 @@ export function BottomTabs() {
     const { props, url } = usePage<SharedData>();
 
     return (
-        <nav aria-label="メニュー" className="bg-background sticky bottom-0 z-20 mt-auto flex border-t pb-[env(safe-area-inset-bottom)] md:hidden">
+        <nav aria-label="メニュー" className="bg-background sticky bottom-0 z-20 mt-auto flex border-t md:hidden">
             {tabsFor(props.auth.user).map((item) => {
                 const isCurrent = isCurrentItem(item, url);
 

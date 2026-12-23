@@ -1,4 +1,4 @@
-import { Link, useForm, usePage } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import { FormEventHandler } from 'react';
 
 import FormField from '@/components/app/form-field';
@@ -20,6 +20,8 @@ export default function Profile({ status }: { status: string | null }) {
     const { auth } = usePage<SharedData>().props;
     const { data, setData, patch, errors, processing } = useForm({ name: auth.user.name, email: auth.user.email });
 
+    const resend = useForm({});
+
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
         patch(route('profile.update'));
@@ -29,7 +31,7 @@ export default function Profile({ status }: { status: string | null }) {
         <SettingsLayout title="プロフィール">
             <div className="space-y-6">
                 {/* 送っている間は消す。同じ文のままだと、2回目に送ったことが読み上げソフトに伝わらない */}
-                <ResultMessage message={!processing && status ? (statusMessages[status] ?? null) : null} />
+                <ResultMessage message={!processing && !resend.processing && status ? (statusMessages[status] ?? null) : null} />
 
                 {auth.user.email_verified_at === null && (
                     <div className="space-y-3 rounded-lg border bg-white p-4">
@@ -37,10 +39,8 @@ export default function Profile({ status }: { status: string | null }) {
                             <span className="font-bold break-all">{auth.user.email}</span>{' '}
                             は、まだ確認できていません。届いたメールのリンクを押すまで、ほかの画面は開けません。
                         </p>
-                        <Button variant="outline" asChild>
-                            <Link href={route('verification.send')} method="post" as="button">
-                                確認メールをもう一度送る
-                            </Link>
+                        <Button variant="outline" disabled={resend.processing} onClick={() => resend.post(route('verification.send'))}>
+                            確認メールをもう一度送る
                         </Button>
                     </div>
                 )}

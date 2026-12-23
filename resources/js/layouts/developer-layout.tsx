@@ -14,7 +14,7 @@ interface DeveloperLayoutProps {
 }
 
 // 開発者の画面（/developer/…）の共通の形（見出し・操作の結果・中身）。
-// 外側の枠（サイドバーとヘッダー）は、会社の画面と同じ AppLayout を使う。メニューの中身は app-sidebar.tsx で選ぶ
+// 外側の枠（サイドバーとヘッダー）は、会社の画面と同じ AppLayout を使う。メニューの中身は lib/menu.ts で選ぶ
 export default function DeveloperLayout({ title, message, actions, children }: DeveloperLayoutProps) {
     return (
         // ヘッダーに出す画面の名前。最後の項目（今の画面）はリンクにならないので、href は使われない
