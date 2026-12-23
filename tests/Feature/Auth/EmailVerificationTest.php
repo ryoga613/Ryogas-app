@@ -42,6 +42,21 @@ class EmailVerificationTest extends TestCase
         $response->assertRedirect(route('dashboard', absolute: false).'?verified=1');
     }
 
+    // 期限の切れたリンクを押した人は、エラーの画面ではなく、メールを送り直せる画面へ移し、理由を出す
+    public function test_expired_link_leads_to_resend_page(): void
+    {
+        $user = User::factory()->unverified()->create();
+        $url = URL::temporarySignedRoute(
+            'verification.verify',
+            now()->subMinute(),
+            ['id' => $user->id, 'hash' => sha1($user->email)]
+        );
+
+        $this->actingAs($user)->get($url)
+            ->assertRedirect(route('verification.notice', absolute: false))->assertSessionHas('status', 'verification-link-expired');
+        $this->assertFalse($user->fresh()->hasVerifiedEmail());
+    }
+
     public function test_email_is_not_verified_with_invalid_hash(): void
     {
         $user = User::factory()->unverified()->create();

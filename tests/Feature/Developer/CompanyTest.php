@@ -36,7 +36,7 @@ class CompanyTest extends TestCase
             ->post("/developer/companies/{$company->id}/approve")
             ->assertRedirect('/developer/companies')
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('status', 'company-approved');
+            ->assertInertiaFlash('success', '承認しました。管理者に、会社コード入りのメールを送りました。');
 
         $company->refresh();
         $this->assertSame(CompanyStatus::Active, $company->status);
@@ -169,13 +169,13 @@ class CompanyTest extends TestCase
         $developer = User::factory()->developer()->create();
 
         $this->actingAs($developer)->post("/developer/companies/{$company->id}/suspend")
-            ->assertSessionHasNoErrors()->assertSessionHas('status', 'company-suspended');
+            ->assertSessionHasNoErrors()->assertInertiaFlash('success', '停止しました。');
         $this->assertSame(CompanyStatus::Suspended, $company->refresh()->status);
         $this->assertRecorded('company.suspended', $company, $developer);
         $this->actingAs($member->refresh())->get('/dashboard')->assertRedirect(route('pending', absolute: false));
 
         $this->actingAs($developer)->post("/developer/companies/{$company->id}/resume")
-            ->assertSessionHasNoErrors()->assertSessionHas('status', 'company-resumed');
+            ->assertSessionHasNoErrors()->assertInertiaFlash('success', '再開しました。');
         $this->assertSame(CompanyStatus::Active, $company->refresh()->status);
         // はじめて承認した日時は、再開しても変わらない
         $this->assertSame('2026-12-01 09:00:00', $company->approved_at?->format('Y-m-d H:i:s'));

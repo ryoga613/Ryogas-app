@@ -24,6 +24,9 @@ class RouteProtectionTest extends TestCase
     // ログインしていなくても開けるルート（トップ・死活の確認・ログイン・登録・パスワードを忘れたとき）
     private const PUBLIC = [
         'GET /', 'GET up',
+        // どのルートにも合わない URL（404 の画面を出すだけ）
+        'GET {fallbackPlaceholder}', 'POST {fallbackPlaceholder}', 'PUT {fallbackPlaceholder}',
+        'PATCH {fallbackPlaceholder}', 'DELETE {fallbackPlaceholder}',
         'GET login', 'POST login',
         'GET developer/login', 'POST developer/login',
         'GET register', 'POST register/company', 'POST register/join',

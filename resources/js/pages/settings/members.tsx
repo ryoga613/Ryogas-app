@@ -34,23 +34,17 @@ interface MembersProps {
     members: Member[];
     suspended: Member[];
     joinCode: string;
-    // 操作したすぐあとだけ入る
+    // 知らせておくことがあるときだけ、操作したすぐあとに入る（うまくいったときの文は、トーストで出す）
     status: string | null;
 }
 
 const roleLabels: Record<UserRole, string> = { sales: '営業', admin: '管理者' };
 
 const messages: Record<string, ResultMessageContent> = {
-    'member-approved': { text: '承認しました。本人にメールを送りました。', isError: false },
     'member-approved-mail-failed': {
         text: '承認しましたが、本人へのメールを送れませんでした。もう使えるので、ログインできることを本人に伝えてください。',
         isError: true,
     },
-    'member-reported': { text: '報告しました。このメールアドレスは、もう登録できません。', isError: false },
-    'member-suspended': { text: '停止しました。', isError: false },
-    'member-resumed': { text: '再開しました。', isError: false },
-    'member-updated': { text: '保存しました。', isError: false },
-    'join-code-regenerated': { text: '会社コードを作り直しました。古いコードはもう使えません。', isError: false },
 };
 
 // 「承認する…」のボタンと、「〇〇さんを知っていますか？」のダイアログ。

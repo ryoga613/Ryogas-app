@@ -5,7 +5,8 @@ export interface ResultMessageContent {
     isError: boolean;
 }
 
-// 操作の結果の文（「承認しました」など）。うまくいったら緑、だめなら赤。message が null なら何も出さない
+// 画面の中に出す、操作の結果の文。アプリの中で操作がうまくいったときの文（「承認しました」など）は、トーストで出す（lib/toasts.ts）。
+// うまくいったら緑、だめなら赤。message が null なら何も出さない
 export default function ResultMessage({ message }: { message: ResultMessageContent | null }) {
     if (message === null) {
         return null;

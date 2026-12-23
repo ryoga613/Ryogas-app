@@ -25,18 +25,15 @@ interface CompaniesProps {
     companies: CompanyRow[];
     // 今しぼり込んでいる状態。null なら全部
     filter: CompanyStatus | null;
-    // 操作したすぐあとだけ入る
+    // 知らせておくことがあるときだけ、操作したすぐあとに入る（うまくいったときの文は、トーストで出す）
     status: string | null;
 }
 
 const messages: Record<string, ResultMessageContent> = {
-    'company-approved': { text: '承認しました。管理者に、会社コード入りのメールを送りました。', isError: false },
     'company-approved-mail-failed': {
         text: '承認しましたが、管理者へのメールを送れませんでした。会社はもう使えるので、ログインできることを管理者に伝えてください。',
         isError: true,
     },
-    'company-suspended': { text: '停止しました。', isError: false },
-    'company-resumed': { text: '再開しました。', isError: false },
 };
 
 const badgeVariants: Record<CompanyStatus, BadgeProps['variant']> = { pending: 'default', active: 'secondary', suspended: 'destructive' };

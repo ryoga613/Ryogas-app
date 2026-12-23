@@ -132,7 +132,7 @@ class ProfileUpdateTest extends TestCase
     {
         $user = User::factory()->active()->create();
 
-        $this->actingAs($user)->delete('/settings/profile', ['password' => 'password'])->assertMethodNotAllowed();
+        $this->actingAs($user)->delete('/settings/profile', ['password' => 'password'])->assertNotFound();
 
         $this->assertModelExists($user);
     }

@@ -22,7 +22,7 @@ class AuthenticationTest extends TestCase
     // 画面（GET /register）はあるので、「その URL では POST を受け付けない（405）」になる
     public function test_starter_kit_registration_is_removed(): void
     {
-        $this->post('/register', ['name' => 'a', 'email' => 'a@example.com', 'password' => 'password'])->assertMethodNotAllowed();
+        $this->post('/register', ['name' => 'a', 'email' => 'a@example.com', 'password' => 'password'])->assertNotFound();
         $this->assertDatabaseMissing('users', ['email' => 'a@example.com']);
     }
 

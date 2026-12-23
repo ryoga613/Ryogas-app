@@ -20,7 +20,7 @@ class JoinCodeRegenerationTest extends TestCase
         $admin = User::factory()->admin()->create(['company_id' => $company->id]);
 
         $this->actingAs($admin)->from('/settings/members')->post('/settings/join-code')
-            ->assertRedirect('/settings/members')->assertSessionHas('status', 'join-code-regenerated');
+            ->assertRedirect('/settings/members')->assertInertiaFlash('success', '会社コードを作り直しました。古いコードはもう使えません。');
 
         $newCode = $company->refresh()->join_code;
         $this->assertNotSame('K7P2-QX9M', $newCode);

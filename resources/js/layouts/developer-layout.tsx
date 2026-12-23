@@ -5,7 +5,7 @@ import AppLayout from '@/layouts/app-layout';
 
 interface DeveloperLayoutProps {
     title: string;
-    // 操作の結果（「承認しました」など）。ないときは null
+    // 操作できなかった理由など、画面に残す文。ないときは null
     message: ResultMessageContent | null;
     // 見出しの右に置くもの（しぼり込みなど）
     actions?: React.ReactNode;

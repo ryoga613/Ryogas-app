@@ -12,12 +12,11 @@ interface BlockedEmailRow {
 
 interface BlockedEmailsProps {
     blockedEmails: BlockedEmailRow[];
-    // 解除したすぐあとだけ入る
+    // 解除できなかったすぐあとだけ入る
     status: string | null;
 }
 
 const messages: Record<string, ResultMessageContent> = {
-    'email-unblocked': { text: '解除しました。このメールアドレスで、また登録できます。', isError: false },
     'email-already-unblocked': { text: 'このメールアドレスは、もう解除されています。', isError: true },
 };
 
