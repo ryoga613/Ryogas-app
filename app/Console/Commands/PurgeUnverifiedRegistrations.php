@@ -15,11 +15,14 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * 登録から7日たっても、メールアドレスの確認が済まない登録を消す（毎日1回。routes/console.php）。
+ * 登録か、最後にアドレスを直してから7日たっても、メールアドレスの確認が済まない登録を消す（毎日1回。routes/console.php）。
  *
  * 残しておくと、他人のアドレスで登録されたとき、本当の持ち主が「すでに使われています」で登録できず、
  * 会社や社員の承認待ちの一覧にも、だれも操作できない行が残り続けるため。
  * 消すのは、一度も承認されていない人と会社だけ。確認の前はアプリを使えないので、案件などのデータは持っていない。
+ *
+ * 日にちは、社員の updated_at（最後に変わった日時）で数える。直した直後に消えると、届いたリンクを押しても先に進めないため。
+ * 確認前の人の updated_at が変わるのは、アドレスを直したときと、パスワードを再設定したときだけ
  *
  * 操作ログ（audit_logs）には書かない。会社を指す記録を残すと、その会社を消せなくなるため。件数だけを出す
  */
@@ -37,8 +40,8 @@ class PurgeUnverifiedRegistrations extends Command
     {
         $limit = CarbonImmutable::now()->subDays(self::DAYS);
 
-        [$members, $failedMembers] = $this->purgeEach($this->applicants($limit)->pluck('id'), fn (string $id): int => $this->purgeApplicant($id));
-        [$companies, $failedCompanies] = $this->purgeEach($this->companies($limit)->pluck('id'), fn (string $id): int => $this->purgeCompany($id));
+        [$members, $failedMembers] = $this->purgeEach($this->applicants($limit)->pluck('id'), fn (string $id): int => $this->purgeApplicant($id, $limit));
+        [$companies, $failedCompanies] = $this->purgeEach($this->companies($limit)->pluck('id'), fn (string $id): int => $this->purgeCompany($id, $limit));
 
         $this->info("未確認の登録を消しました：社員 {$members} 人、会社 {$companies} 社");
 
@@ -81,7 +84,7 @@ class PurgeUnverifiedRegistrations extends Command
             ->where('status', UserStatus::Pending)
             ->where('is_developer', false)
             ->whereNull('email_verified_at')
-            ->where('created_at', '<', $limit);
+            ->where('updated_at', '<', $limit);
     }
 
     /** @return Builder<Company> */
@@ -90,23 +93,27 @@ class PurgeUnverifiedRegistrations extends Command
         return Company::query()
             ->where('status', CompanyStatus::Pending)
             ->where('created_at', '<', $limit)
-            ->whereDoesntHave('users', fn ($query) => $query->whereNotNull('email_verified_at'));
+            // 確認が済んだ人か、最近アドレスを直した人がいたら、残す
+            ->whereDoesntHave('users', fn ($query) => $query->where(
+                fn ($query) => $query->whereNotNull('email_verified_at')->orWhere('updated_at', '>=', $limit)
+            ));
     }
 
-    private function purgeApplicant(string $id): int
+    private function purgeApplicant(string $id, CarbonImmutable $limit): int
     {
-        // 探してからここまでの間に、確認が済んだ人を消さないように、消すときにも条件をつける。
+        // 探してからここまでの間に、確認が済んだ人やアドレスを直した人を消さないように、消すときにも同じ条件をつける。
         // 全員をまとめて1回で消さないのは、MySQL が関係のない社員の行までロックして、管理者の操作とぶつかるため
-        return User::query()->whereKey($id)->where('status', UserStatus::Pending)->whereNull('email_verified_at')->delete();
+        return $this->applicants($limit)->whereKey($id)->delete();
     }
 
-    private function purgeCompany(string $id): int
+    private function purgeCompany(string $id, CarbonImmutable $limit): int
     {
-        // 探してからここまでの間に、確認や承認が済んでいるかもしれないので、ロックして確かめ直す
+        // 探してからここまでの間に、確認や承認が済んだり、アドレスを直したりしているかもしれないので、ロックして確かめ直す
         $company = Company::query()->lockForUpdate()->find($id);
         $users = User::query()->where('company_id', $id)->lockForUpdate()->get();
 
-        if ($company?->status !== CompanyStatus::Pending || $users->contains(fn (User $user): bool => $user->hasVerifiedEmail())) {
+        $mustKeep = $users->contains(fn (User $user): bool => $user->hasVerifiedEmail() || $user->updated_at >= $limit);
+        if ($company?->status !== CompanyStatus::Pending || $mustKeep) {
             return 0;
         }
 

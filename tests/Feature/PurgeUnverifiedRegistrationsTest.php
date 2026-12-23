@@ -9,10 +9,11 @@ use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
-// 登録から7日たっても、メールの確認が済まない登録を消すコマンド
+// 登録か、最後にアドレスを直してから7日たっても、メールの確認が済まない登録を消すコマンド
 class PurgeUnverifiedRegistrationsTest extends TestCase
 {
     use RefreshDatabase;
@@ -24,7 +25,9 @@ class PurgeUnverifiedRegistrationsTest extends TestCase
      */
     private function old(): array
     {
-        return ['created_at' => now()->subDays(7)->subMinute()];
+        $date = now()->subDays(7)->subMinute();
+
+        return ['created_at' => $date, 'updated_at' => $date];
     }
 
     private function purge(): void
@@ -39,7 +42,7 @@ class PurgeUnverifiedRegistrationsTest extends TestCase
         $in = ['company_id' => $company->id];
         $target = User::factory()->pending()->unverified()->create($in + $this->old());
         $kept = [
-            'まだ7日たっていない' => User::factory()->pending()->unverified()->create($in + ['created_at' => now()->subDays(7)->addMinute()]),
+            'まだ7日たっていない' => User::factory()->pending()->unverified()->create($in + ['updated_at' => now()->subDays(7)->addMinute()] + $this->old()),
             '確認が済んで、承認待ち' => User::factory()->pending()->create($in + $this->old()),
             '使える人が、アドレスを変えて未確認' => User::factory()->active()->unverified()->create($in + $this->old()),
             '停止中' => User::factory()->suspended()->unverified()->create($in + $this->old()),
@@ -77,7 +80,7 @@ class PurgeUnverifiedRegistrationsTest extends TestCase
             return $company;
         };
         $kept = [
-            'まだ7日たっていない' => $make(Company::factory()->pending()->create(['created_at' => now()->subDays(6)]), false),
+            'まだ7日たっていない' => $make(Company::factory()->pending()->create(['created_at' => now()->subDays(6)] + $this->old()), false),
             '管理者の確認が済んで、開発者の承認待ち' => $make(Company::factory()->pending()->create($this->old()), true),
             '承認された会社（管理者がアドレスを変えて未確認）' => $make(Company::factory()->active()->create($this->old()), false),
         ];
@@ -88,6 +91,35 @@ class PurgeUnverifiedRegistrationsTest extends TestCase
             $this->assertNotNull($company->fresh(), $label);
             $this->assertSame(1, $company->users()->count(), $label);
         }
+    }
+
+    // アドレスを直したら、その日から7日待つ。直した直後に消えると、届いたリンクを押しても先に進めないため
+    public function test_correcting_email_restarts_the_seven_days(): void
+    {
+        Notification::fake();
+        $company = Company::factory()->pending()->create($this->old());
+        $users = [
+            '社長' => User::factory()->admin()->unverified()->create(['company_id' => $company->id] + $this->old()),
+            '社員' => User::factory()->pending()->unverified()->create($this->old()),
+        ];
+        foreach (array_values($users) as $i => $user) {
+            $this->actingAs($user)->patch('/verify-email', ['email' => "right{$i}@a.test"])->assertSessionHasNoErrors();
+        }
+        // コマンドは、だれもログインしていない状態で動く（ログインしていると、その人の会社のデータだけにしぼられる）
+        Auth::logout();
+
+        $this->purge();
+        foreach ($users as $label => $user) {
+            $this->assertNotNull($user->fresh(), $label);
+        }
+        $this->assertModelExists($company);
+
+        $this->travel(8)->days();
+        $this->purge();
+        foreach ($users as $label => $user) {
+            $this->assertNull($user->fresh(), $label);
+        }
+        $this->assertModelMissing($company);
     }
 
     // 1社が消せなくても、ほかの会社は消し、失敗したことを伝える
