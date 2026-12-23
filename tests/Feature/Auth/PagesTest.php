@@ -72,6 +72,18 @@ class PagesTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('fromDeveloper', false));
     }
 
+    // 開発者に送ったリンクの印を、「やり直す」のリンクに引きつぐ。
+    // メールアドレスから開発者かを調べると、ほかの人にもわかってしまうので、印がなければ開発者でも false のまま
+    public function test_reset_password_page_takes_over_the_mark(): void
+    {
+        $email = urlencode(User::factory()->developer()->create()->email);
+
+        $this->get("/reset-password/dummy?email={$email}&from=developer")
+            ->assertInertia(fn (Assert $page) => $page->where('fromDeveloper', true));
+        $this->get("/reset-password/dummy?email={$email}")
+            ->assertInertia(fn (Assert $page) => $page->where('fromDeveloper', false));
+    }
+
     // メールを送ったあとも、戻るリンクの行き先は変わらない
     public function test_forgot_password_keeps_the_way_back_after_sending(): void
     {

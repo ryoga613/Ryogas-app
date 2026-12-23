@@ -25,6 +25,9 @@ class NewPasswordController extends Controller
         return Inertia::render('auth/reset-password', [
             'email' => $request->email,
             'token' => $request->route('token'),
+            // 開発者に送ったメールのリンクから来たか。「やり直す」のリンクに引きつぐためだけに使う（だれでも URL に書けるので、権限には使わない）。
+            // メールアドレスから開発者かを調べて渡すと、ほかの人にもわかってしまうので、URL の印だけを見る
+            'fromDeveloper' => $request->query('from') === 'developer',
         ]);
     }
 

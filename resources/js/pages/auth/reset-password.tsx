@@ -10,9 +10,11 @@ interface ResetPasswordProps {
     token: string;
     // メールのリンクについているメールアドレス。リンクがこわれていると null
     email: string | null;
+    // 開発者に送ったメールのリンクから来たか
+    fromDeveloper: boolean;
 }
 
-export default function ResetPassword({ token, email }: ResetPasswordProps) {
+export default function ResetPassword({ token, email, fromDeveloper }: ResetPasswordProps) {
     const { data, setData, post, processing, errors, reset, clearErrors } = useForm({
         token,
         email: email ?? '',
@@ -73,7 +75,7 @@ export default function ResetPassword({ token, email }: ResetPasswordProps) {
 
             {/* リンクの期限が切れていた人の出口。開いてすぐ気づいた人も押せるように、いつも出す */}
             <div className="border-t pt-4 text-[15px]">
-                <TextLink href={route('password.request')} className="inline-block py-2.5">
+                <TextLink href={route('password.request', fromDeveloper ? { from: 'developer' } : {})} className="inline-block py-2.5">
                     パスワードの再設定をやり直す
                 </TextLink>
             </div>
