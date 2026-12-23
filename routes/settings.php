@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Route;
 
 // can-use-app：承認待ち・停止中の人や、会社が止まっている人は、設定の画面（プロフィールなど）を開けない。
 // verified はつけない。使える人がメールアドレスを変えて、まだ新しいアドレスを確かめていない間も、ここから直せるように。
-// （承認待ちの社員は can-use-app で /pending へ移るので、ここには来ない。アドレスを打ちまちがえたら、登録し直す）
+// （承認待ちの人は can-use-app で /pending へ移るので、ここには来ない。アドレスの打ちまちがいは、確認メールの画面で直す）
 // ここに置くのは、自分の設定（開発者も使う）だけ。会社の設定（社員・会社情報・計算ルールなど。Task 10・21〜23）は、
 // URL が settings/… でも、routes/web.php の会社の画面のグループ（verified・company-member つき）に書く
 Route::middleware(['auth', 'can-use-app'])->group(function () {

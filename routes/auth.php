@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ConfirmablePasswordController;
+use App\Http\Controllers\Auth\CorrectEmailController;
 use App\Http\Controllers\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Auth\EmailVerificationPromptController;
 use App\Http\Controllers\Auth\NewPasswordController;
@@ -58,6 +59,12 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::get('verify-email', EmailVerificationPromptController::class)
         ->name('verification.notice');
+
+    // 打ちまちがえたメールアドレスを直す。確認メールの送り直しと合わせて、1分に6回まで
+    // （ログイン中の人の throttle:6,1 は、ルートがちがっても、まとめて数えられる）
+    Route::patch('verify-email', CorrectEmailController::class)
+        ->middleware('throttle:6,1')
+        ->name('verification.correct-email');
 
     Route::get('verify-email/{id}/{hash}', VerifyEmailController::class)
         ->middleware(['signed', 'throttle:6,1'])

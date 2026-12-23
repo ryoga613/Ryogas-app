@@ -19,8 +19,6 @@ class EmailVerificationPromptController extends Controller
                     ? redirect()->intended(route('dashboard', absolute: false))
                     : Inertia::render('auth/verify-email', [
                         'status' => $request->session()->get('status'),
-                        // プロフィールを開けるのは、使える人だけ（can-use-app）。開けない人に、行けないリンクを出さないため
-                        'canEditEmail' => $request->user()->canUseApp(),
                     ]);
     }
 }
