@@ -53,6 +53,8 @@ export function protectHistory(initialPage: PageData): void {
 
         const ownerId = sessionStorage.getItem(ownerKey);
 
+        // DB の不調などで、ログインを確かめる前にエラーになったときは、だれかがわからず null になる。
+        // そのときも鍵を捨てる。残すと、もし人が変わっていたら、前の人の画面が「戻る」で見えてしまうため
         if (ownerId !== null && ownerId !== userId) {
             router.clearHistory();
         }

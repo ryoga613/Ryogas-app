@@ -25,7 +25,8 @@ class RouteProtectionTest extends TestCase
     private const PUBLIC = [
         'GET /', 'GET up',
         // どのルートにも合わない URL（404 の画面を出すだけ）
-        'GET {fallbackPlaceholder}',
+        'GET {fallbackPlaceholder}', 'POST {fallbackPlaceholder}', 'PUT {fallbackPlaceholder}',
+        'PATCH {fallbackPlaceholder}', 'DELETE {fallbackPlaceholder}',
         'GET login', 'POST login',
         'GET developer/login', 'POST developer/login',
         'GET register', 'POST register/company', 'POST register/join',

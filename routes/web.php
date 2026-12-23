@@ -71,9 +71,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('pending.join-request');
 });
 
-// どのルートにも合わない URL。書かなくても 404 になるが、そのときは web のミドルウェア（セッションなど）が動かず、
-// だれがログインしているかがわからない。すると、ブラウザが「人が変わった」と思って、履歴の鍵を捨ててしまう（protect-history.ts）
-Route::fallback(fn () => abort(404));
+// どのルートにも合わない URL の受け皿。書かなくてもエラーになるが、そのときは web のミドルウェア（セッションなど）が動かず、
+// だれがログインしているかがわからない。すると、ブラウザが「人が変わった」と思って、履歴の鍵を捨ててしまう（protect-history.ts）。
+// Route::fallback() は GET だけなので、送信も受けるように、同じものを自分で書く。
+// 最後の fallback() は「ほかのルートに合わなかったときだけ使う」という印
+Route::match(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], '{fallbackPlaceholder}', fn () => abort(404))
+    ->where('fallbackPlaceholder', '.*')
+    ->fallback();
 
 require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';

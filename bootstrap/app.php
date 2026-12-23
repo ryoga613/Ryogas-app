@@ -81,9 +81,8 @@ return Application::configure(basePath: dirname(__DIR__))
             $status = $response->getStatusCode();
 
             // 419（時間切れ）は入れない。Inertia の画面にすると、ブラウザの protect-history.ts が気づけず、
-            // データを取り直して知らせることができなくなる。
-            // 405 は、もうない URL にボタンで送信したときなど。画面には 404 と同じ文を出す
-            $hasPage = in_array($status, [403, 404, 405, 429, 500], true);
+            // データを取り直して知らせることができなくなる
+            $hasPage = in_array($status, [403, 404, 429, 500], true);
             // 開発中の 500 は、原因を調べられるように、Laravel のくわしい画面のままにする
             $isDebugging = $status === 500 && config()->boolean('app.debug');
             // 送信の 429（送りすぎ）は、画面を替えると入力した文字が消えるので、ブラウザの lib/toasts.ts が知らせる
@@ -93,7 +92,7 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             try {
-                $page = Inertia::render('errors/error', ['status' => $status === 405 ? 404 : $status])
+                $page = Inertia::render('errors/error', ['status' => $status])
                     ->toResponse($request)
                     ->setStatusCode($status);
             } catch (Throwable $e) {

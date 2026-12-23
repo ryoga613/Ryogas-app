@@ -78,11 +78,15 @@ class ErrorPageTest extends TestCase
         $this->assertErrorPage($this->post('/test-error'), 429);
     }
 
-    // もうない URL に送信したとき（Laravel は 405 を返す）は、404 と同じ文を出す
-    public function test_submitting_to_unknown_url_shows_not_found_page(): void
+    // もうない URL に送信したときも、同じ（新しい版を出したあと、古い画面のままの人がボタンを押したときなど）
+    public function test_submitting_to_unknown_url_shows_error_page_with_user(): void
     {
-        $this->post('/nai-page')->assertStatus(405)
-            ->assertInertia(fn (Assert $page) => $page->component('errors/error')->where('status', 404));
+        $user = User::factory()->active()->create();
+
+        foreach (['POST', 'PUT', 'PATCH', 'DELETE'] as $method) {
+            $this->assertErrorPage($this->actingAs($user)->call($method, '/nai/page'), 404)
+                ->assertInertia(fn (Assert $page) => $page->where('auth.user.id', $user->id));
+        }
     }
 
     // エラーの画面を作れないとき（サーバーで画面のファイルを作り直している間など）は、真っ白にせず、Laravel の画面を出す
