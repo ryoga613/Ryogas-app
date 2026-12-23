@@ -24,6 +24,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
+            // 画面をブラウザに保存させない。HTML には名前などのデータがそのまま入っているので、
+            // 保存されると、ログアウトしたあとに「戻る」で見えてしまう（config/inertia.php の暗号化は、Inertia の履歴にしか効かない）
+            'cache.headers:no_store',
         ]);
 
         // パスワードが変わったら、ログイン中のほかの端末をログアウトさせる（下の auth.session）。
