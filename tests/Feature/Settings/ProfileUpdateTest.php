@@ -8,7 +8,10 @@ use App\Models\Company;
 use App\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use RuntimeException;
 use Tests\TestCase;
 
 class ProfileUpdateTest extends TestCase
@@ -81,6 +84,33 @@ class ProfileUpdateTest extends TestCase
 
         $this->actingAs($user)->patch('/settings/profile', ['name' => '佐藤', 'email' => 'sato2@a.test']);
         Notification::assertSentTo($user->refresh(), VerifyEmail::class);
+    }
+
+    // 保存できたことをトーストで知らせる。メールアドレスを変えたときは、確認メールを送ったことも伝える
+    public function test_saving_profile_shows_toast(): void
+    {
+        Notification::fake();
+        $user = User::factory()->active()->create(['email' => 'sato@a.test']);
+
+        $this->actingAs($user)->patch('/settings/profile', ['name' => '佐藤', 'email' => 'sato@a.test'])
+            ->assertInertiaFlash('success', '保存しました。');
+        $this->actingAs($user)->patch('/settings/profile', ['name' => '佐藤', 'email' => 'sato2@a.test'])
+            ->assertInertiaFlash('success', '保存しました。新しいメールアドレスに、確認メールを送りました。')
+            ->assertSessionMissing('status');
+    }
+
+    // 確認メールを送れなくても、保存はする。送れなかったことは、消えるトーストではなく、画面の中に出す
+    public function test_profile_is_saved_and_tells_when_verification_mail_fails(): void
+    {
+        Event::listen(MessageSending::class, fn () => throw new RuntimeException('メールサーバーにつながらない'));
+        $user = User::factory()->active()->create(['email' => 'sato@a.test']);
+
+        $this->actingAs($user)->patch('/settings/profile', ['name' => '佐藤', 'email' => 'sato2@a.test'])
+            ->assertRedirect('/settings/profile')
+            ->assertSessionHas('status', 'verification-mail-failed')
+            ->assertInertiaFlashMissing('success');
+
+        $this->assertSame('sato2@a.test', $user->refresh()->email);
     }
 
     // 止めたメールアドレスには、大文字で入れても変えられない

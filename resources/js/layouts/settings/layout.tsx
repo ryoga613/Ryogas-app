@@ -1,55 +1,56 @@
+import { Head, Link, usePage } from '@inertiajs/react';
+
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
+import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
-import { type NavItem } from '@/types';
-import { Link } from '@inertiajs/react';
 
-const sidebarNavItems: NavItem[] = [
-    {
-        title: 'Profile',
-        url: '/settings/profile',
-        icon: null,
-    },
-    {
-        title: 'Password',
-        url: '/settings/password',
-        icon: null,
-    },
-];
-
-export default function SettingsLayout({ children }: { children: React.ReactNode }) {
-    const currentPath = window.location.pathname;
+// 自分の設定（プロフィール・パスワード）の共通の形。会社の人も、開発者も使う
+export default function SettingsLayout({ title, children }: { title: string; children: React.ReactNode }) {
+    const currentPath = usePage().url.split('?')[0];
+    const tabs = [
+        { title: 'プロフィール', url: route('profile.edit', undefined, false) },
+        { title: 'パスワード', url: route('password.edit', undefined, false) },
+    ];
 
     return (
-        <div className="px-4 py-6">
-            <Heading title="Settings" description="Manage your profile and account settings" />
+        <AppLayout breadcrumbs={[{ title: '自分の設定', href: '' }]}>
+            <Head title={title} />
 
-            <div className="flex flex-col space-y-8 lg:flex-row lg:space-y-0 lg:space-x-12">
-                <aside className="w-full max-w-xl lg:w-48">
-                    <nav className="flex flex-col space-y-1 space-x-0">
-                        {sidebarNavItems.map((item) => (
-                            <Button
-                                key={item.url}
-                                size="sm"
-                                variant="ghost"
-                                asChild
-                                className={cn('w-full justify-start', {
-                                    'bg-muted': currentPath === item.url,
-                                })}
+            <div className="w-full max-w-[960px] space-y-6 px-4 py-6">
+                <Heading title="自分の設定" />
+
+                <nav aria-label="自分の設定" className="flex border-b">
+                    {tabs.map((tab) => {
+                        const isCurrent = tab.url === currentPath;
+
+                        return (
+                            <Link
+                                key={tab.url}
+                                href={tab.url}
+                                aria-current={isCurrent ? 'page' : undefined}
+                                className={cn(
+                                    'focus-visible:ring-ring -mb-px flex h-11 items-center border-b-2 px-4 text-[15px] font-bold outline-hidden focus-visible:ring-[3px]',
+                                    isCurrent ? 'border-primary text-primary' : 'text-muted-foreground hover:text-foreground border-transparent',
+                                )}
                             >
-                                <Link href={item.url}>{item.title}</Link>
-                            </Button>
-                        ))}
-                    </nav>
-                </aside>
+                                {tab.title}
+                            </Link>
+                        );
+                    })}
+                </nav>
 
-                <Separator className="my-6 md:hidden" />
+                <div className="max-w-xl">{children}</div>
 
-                <div className="flex-1 md:max-w-2xl">
-                    <section className="max-w-xl space-y-12">{children}</section>
+                {/* スマホでは左のメニューが出ないので、ここからログアウトする */}
+                <div className="max-w-xl border-t pt-6 md:hidden">
+                    <Button variant="outline" size="lg" className="w-full" asChild>
+                        <Link href={route('logout')} method="post" as="button">
+                            ログアウト
+                        </Link>
+                    </Button>
                 </div>
             </div>
-        </div>
+        </AppLayout>
     );
 }

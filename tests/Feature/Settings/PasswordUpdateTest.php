@@ -28,7 +28,8 @@ class PasswordUpdateTest extends TestCase
 
         $response
             ->assertSessionHasNoErrors()
-            ->assertRedirect('/settings/password');
+            ->assertRedirect('/settings/password')
+            ->assertInertiaFlash('success', 'パスワードを変えました。');
 
         $this->assertTrue(Hash::check('new-password', $user->refresh()->password));
     }
