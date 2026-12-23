@@ -13,7 +13,10 @@ Route::middleware(['auth', 'can-use-app'])->group(function () {
     Route::redirect('settings', 'settings/profile');
 
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
+    // アドレスを変えると確認メールを送るので、routes/auth.php の確認メールを送る操作と合わせて、1分に6回まで
+    Route::patch('settings/profile', [ProfileController::class, 'update'])
+        ->middleware('throttle:6,1,verification-mail')
+        ->name('profile.update');
     // アカウントを消すルートは作らない。辞めた人は消さずに、管理者が「停止」にする
 
     Route::get('settings/password', [PasswordController::class, 'edit'])->name('password.edit');

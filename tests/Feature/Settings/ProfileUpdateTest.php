@@ -133,6 +133,22 @@ class ProfileUpdateTest extends TestCase
         $this->assertFalse($user->hasVerifiedEmail());
     }
 
+    // アドレスを変えるたびに確認メールを送るので、知らない人に送り続けられないように、1分に6回までにする。
+    // 確認メールの画面から送る回数と、合わせて数える
+    public function test_changing_email_is_rate_limited(): void
+    {
+        Notification::fake();
+        $user = User::factory()->active()->create();
+
+        foreach (range(1, 6) as $i) {
+            $this->actingAs($user)->patch('/settings/profile', ['name' => '佐藤', 'email' => "sato{$i}@a.test"])->assertRedirect();
+        }
+
+        $this->actingAs($user)->patch('/settings/profile', ['name' => '佐藤', 'email' => 'sato7@a.test'])->assertTooManyRequests();
+        $this->actingAs($user)->patch('/verify-email', ['email' => 'sato7@a.test'])->assertTooManyRequests();
+        $this->assertSame('sato6@a.test', $user->fresh()->email);
+    }
+
     // 止めたメールアドレスには、大文字で入れても変えられない
     public function test_email_cannot_be_changed_to_a_blocked_address(): void
     {

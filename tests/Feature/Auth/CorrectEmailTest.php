@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -156,5 +157,13 @@ class CorrectEmailTest extends TestCase
         }
 
         $this->actingAs($user)->patch('/verify-email', ['email' => 'right7@a.test'])->assertTooManyRequests();
+        // 送り直しも、同じ回数に数える
+        $this->actingAs($user)->post('/email/verification-notification')->assertTooManyRequests();
+
+        // 届いたリンクを開く回数は、別に数える。直しすぎた人も、正しいリンクはすぐ開ける
+        $user = $user->fresh();
+        $url = URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $user->id, 'hash' => sha1($user->email)]);
+        $this->actingAs($user)->get($url)->assertRedirect();
+        $this->assertTrue($user->fresh()->hasVerifiedEmail());
     }
 }
