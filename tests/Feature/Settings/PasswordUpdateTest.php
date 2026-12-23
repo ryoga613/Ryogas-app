@@ -5,6 +5,7 @@ namespace Tests\Feature\Settings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -60,9 +61,10 @@ class PasswordUpdateTest extends TestCase
             ->getCookie($cookieName)?->getValue();
         $this->assertNotNull($cookie);
 
-        // 変える前は、セッションが切れていても、クッキーだけで入れる
+        // 変える前は、セッションが切れていても、クッキーだけで入れる。
+        // 返事にこのクッキーの名前がない＝「消す」という命令も出ていないので、次も入れる
         $this->forgetLogin();
-        $this->withCookie($cookieName, $cookie)->get('/dashboard')->assertOk();
+        $this->withCookie($cookieName, $cookie)->get('/dashboard')->assertOk()->assertCookieMissing($cookieName);
 
         $this->put('/settings/password', [
             'current_password' => 'password',
@@ -142,5 +144,7 @@ class PasswordUpdateTest extends TestCase
     {
         $this->flushSession();
         Auth::forgetGuards();
+        // テストでは、前の返事で渡したクッキーが送る列に残り、次の返事にもついてしまうので、空にする（本番では毎回空から始まる）
+        Cookie::flushQueuedCookies();
     }
 }

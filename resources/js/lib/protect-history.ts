@@ -32,6 +32,8 @@ export function protectHistory(initialPage: PageData): void {
     const channel = new BroadcastChannel('logout');
     let isLoggedIn = false;
 
+    const wasUsedByDeveloper = () => sessionStorage.getItem(usedByDeveloperKey) === 'true';
+
     // サーバーから届いた画面。「戻る」で履歴から出した画面では呼ばない
     // （前の人の画面を今の人とまちがえたり、ログイン画面へ戻っただけで合図を送ったりしてしまうため）
     const receiveFromServer = (page: PageData) => {
@@ -42,7 +44,7 @@ export function protectHistory(initialPage: PageData): void {
         // 設定の画面は会社の人と同じ URL なので、開発者が、入れない /login に着いてしまう。
         // 記録は移る前に消す。残すと、そのあと自分で /login を開いた人まで、毎回移してしまう。
         // 鍵を捨てるのと、ほかのタブへの合図は、移った先のログイン画面でする
-        if (page.component === 'auth/login' && sessionStorage.getItem(usedByDeveloperKey) === 'true') {
+        if (page.component === 'auth/login' && wasUsedByDeveloper()) {
             sessionStorage.removeItem(usedByDeveloperKey);
             window.location.replace(route('developer.login'));
             return;
@@ -66,7 +68,7 @@ export function protectHistory(initialPage: PageData): void {
         // clearHistory は、サーバーがログイン画面を出すときに true になる
         // （AuthenticatedSessionController・Developer\LoginController の create）
         if (page.clearHistory) {
-            channel.postMessage(page.url);
+            channel.postMessage('logged-out');
         }
     };
 
@@ -76,18 +78,20 @@ export function protectHistory(initialPage: PageData): void {
         isLoggedIn = userOf(event.detail.page) !== null;
     });
 
-    channel.onmessage = (event: MessageEvent<string>) => {
+    channel.onmessage = () => {
         router.clearHistory();
         // 読みこみ直し（reload）にすると、このタブの URL が「ログインしたあとの行き先」として記録され、
-        // 次にログインした人が、その人には開けない画面へ送られることがある。そこで、合図を送ったタブと同じログイン画面へ移る
+        // 次にログインした人が、その人には開けない画面へ送られることがある。そこで、ログイン画面へ移る。
+        // どちらのログイン画面かは、このタブを使っていた人で決める（合図を送ったタブは、ちがう種類の人が使っていることもある）
         if (isLoggedIn) {
-            window.location.replace(event.data);
+            window.location.replace(route(wasUsedByDeveloper() ? 'developer.login' : 'login'));
         }
     };
 
     // 419：時間切れなどで、フォームの合言葉（CSRF トークン）が合わなかったとき。そのままだと、エラーの下に前の画面が残る。
     // 今の画面のデータだけを取り直すと、ログインが切れていればログイン画面へ移り、
     // 切れていなければ、入力した文字を残したまま、新しい合言葉でもう一度送れる
+    // （ログインと会員登録のパスワードだけは、それぞれの画面が空にするので、打ち直しになる）
     router.on('invalid', (event) => {
         if (event.detail.response.status === 419) {
             event.preventDefault();
@@ -96,9 +100,10 @@ export function protectHistory(initialPage: PageData): void {
             let movedToLogin = false;
             router.reload({
                 onSuccess: (page) => {
-                    movedToLogin = new URL(page.url, window.location.origin).pathname !== pathBefore;
+                    // ログインしたまま別の画面へ移ることもある（承認待ちの画面を開いている間に承認されたときなど）
+                    movedToLogin = userOf(page) === null && new URL(page.url, window.location.origin).pathname !== pathBefore;
                 },
-                // 同じ画面のままだと、操作できたように見えるので、できなかったことを伝える（通信が切れて取り直せなかったときも）。
+                // ログイン画面へ移らなければ、操作できたように見えるので、できなかったことを伝える（通信が切れて取り直せなかったときも）。
                 // TODO: Task 11-3 でトーストを作ったら、window.alert から置きかえる
                 onFinish: () => {
                     if (!movedToLogin) {

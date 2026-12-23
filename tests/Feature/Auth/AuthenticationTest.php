@@ -72,4 +72,15 @@ class AuthenticationTest extends TestCase
             ->post('/login', ['email' => $user->email, 'password' => 'password'])
             ->assertCookieExpired($cookieName);
     }
+
+    // チェックを入れてログインしたら、前のクッキーが残っていても、新しいクッキーを渡す（消さない）
+    public function test_login_with_remember_keeps_remember_cookie(): void
+    {
+        $user = User::factory()->active()->create();
+        $cookieName = Auth::guard('web')->getRecallerName();
+
+        $this->withCookie($cookieName, 'old-cookie')
+            ->post('/login', ['email' => $user->email, 'password' => 'password', 'remember' => true])
+            ->assertCookieNotExpired($cookieName);
+    }
 }
