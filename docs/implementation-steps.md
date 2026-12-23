@@ -400,7 +400,9 @@ class RegisterCompanyTest extends TestCase
 * 11-2 で直したもの：
   * ログアウトしたあとに「戻る」を押すと前の画面の中身が見える問題：Inertia の履歴をいつも暗号化し（`config/inertia.php` の `history.encrypt`）、2つのログイン画面を出すときに鍵を捨てさせる（`Inertia::clearHistory()`）。https か localhost でないと暗号化できず、ログインもリンクも、押しても画面が変わらない（スマホの実機で `http://192.168.…` を開いて試すこともできない。実機で見るときは https にする）
   * URL から直接開いた画面は、ブラウザ自身も保存していて「戻る」で見えるので、どの画面にも `Cache-Control: no-store` をつける（`bootstrap/app.php` の `cache.headers:no_store`）
-  * 履歴の鍵はタブごとにあるので、ログアウトをほかのタブにも知らせ、鍵を捨てて読みこみ直させる（`resources/js/lib/logout-in-other-tabs.ts`）
+  * 履歴の鍵はタブごとにあるので、ログアウトをほかのタブにも知らせて、鍵を捨ててログイン画面へ移らせる。合図が届かなかったタブ（ほかのサイトを見ていたなど）は、次に開いたときに人が変わっていたら鍵を捨てる（どちらも `resources/js/lib/protect-history.ts`）
+  * 時間切れのあとに「ログアウト」などを押すと 419 になり、画面が残っていた。画面を読みこみ直す（同じファイル）。「ログインしたままにする」の人は、読みこみ直したあとにもう一度押すことになるので、トーストを作るときに「もう一度操作してください」と出す
+  * `no-store` がつくのは、うまくいった返事（200 番台）だけ。11-3 でエラーの画面を Inertia で作ると、名前とメールアドレスが入るので、そこにもつける
   * 「戻る」で真っ白になる問題（`scrollRegions` のエラー）：Inertia 2.0.3 の不具合だったので、`@inertiajs/react` を 2.3.29 に上げた
   * パスワードを変えたら、ログイン中のほかの端末もログアウトさせる（`bootstrap/app.php` の `authenticateSessions()` と、`LogoutWhenPasswordChanged`）
 * 開発者用のログイン画面（`pages/developer/login.tsx`）はもう作ってある。「ログインしたままにする」が効かない問題と、パスワードの再設定の画面から開発者用のログイン画面へ戻れない問題は、11-1 で直した

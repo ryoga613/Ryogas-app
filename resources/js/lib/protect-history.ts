@@ -1,0 +1,77 @@
+import { type SharedData } from '@/types';
+import { router } from '@inertiajs/react';
+
+// Inertia が画面に渡すデータのうち、ここで使うもの
+interface PageData {
+    url: string;
+    clearHistory: boolean;
+    props: object;
+}
+
+// 履歴がだれのものかを覚えておく名前。履歴の鍵と同じで、タブごとに保存する
+const ownerKey = 'history-owner';
+
+const userIdOf = (page: PageData) => (page.props as Partial<SharedData>).auth?.user?.id ?? null;
+
+/**
+ * ログアウトしたあとや、別の人がログインしたあとに、「戻る」で前の人の画面が見えないようにする。
+ * 画面の履歴は暗号化してある（config/inertia.php）ので、鍵を捨てれば読めなくなり、「戻る」のときはサーバーに聞き直す。
+ *
+ * 1. ログイン画面が出たら、ほかのタブにも合図を送り、鍵を捨ててログイン画面へ移らせる（鍵はタブごとにあるため）
+ * 2. 合図が届かなかったタブ（ほかのサイトを見ていたなど）のために、人が変わっていたら鍵を捨てる
+ *
+ * 画面を描く前に呼ぶこと。あとから呼ぶと、Inertia が先に履歴を読んで、前の人の画面を出してしまう
+ */
+export function protectHistory(initialPage: PageData): void {
+    // 同じアプリのタブどうしで合図を送れる、ブラウザの機能。自分が送った合図は、自分には届かない
+    const channel = new BroadcastChannel('logout');
+    let isLoggedIn = false;
+
+    // サーバーから届いた画面。「戻る」で履歴から出した画面では呼ばない
+    // （前の人の画面を今の人とまちがえたり、ログイン画面へ戻っただけで合図を送ったりしてしまうため）
+    const receiveFromServer = (page: PageData) => {
+        const userId = userIdOf(page);
+        const ownerId = sessionStorage.getItem(ownerKey);
+
+        if (ownerId !== null && ownerId !== userId) {
+            router.clearHistory();
+        }
+        if (userId === null) {
+            sessionStorage.removeItem(ownerKey);
+        } else {
+            sessionStorage.setItem(ownerKey, userId);
+        }
+
+        isLoggedIn = userId !== null;
+
+        // clearHistory は、サーバーがログイン画面を出すときに true になる
+        // （AuthenticatedSessionController・Developer\LoginController の create）
+        if (page.clearHistory) {
+            channel.postMessage(page.url);
+        }
+    };
+
+    receiveFromServer(initialPage);
+    router.on('success', (event) => receiveFromServer(event.detail.page));
+    router.on('navigate', (event) => {
+        isLoggedIn = userIdOf(event.detail.page) !== null;
+    });
+
+    channel.onmessage = (event: MessageEvent<string>) => {
+        router.clearHistory();
+        // 読みこみ直し（reload）にすると、このタブの URL が「ログインしたあとの行き先」として記録され、
+        // 次にログインした人が、その人には開けない画面へ送られることがある。そこで、合図を送ったタブと同じログイン画面へ移る
+        if (isLoggedIn) {
+            window.location.replace(event.data);
+        }
+    };
+
+    // 419：時間切れなどで、フォームの合言葉（CSRF トークン）が合わなかったとき。そのままだと、エラーの下に前の画面が残る。
+    // 読みこみ直すと、ログインが切れていればログイン画面へ移り、切れていなければ新しい合言葉で操作し直せる
+    router.on('invalid', (event) => {
+        if (event.detail.response.status === 419) {
+            event.preventDefault();
+            window.location.reload();
+        }
+    });
+}
