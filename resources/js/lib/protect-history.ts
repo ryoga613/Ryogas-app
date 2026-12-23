@@ -3,6 +3,7 @@ import { router } from '@inertiajs/react';
 
 // Inertia が画面に渡すデータのうち、ここで使うもの
 interface PageData {
+    component: string;
     url: string;
     clearHistory: boolean;
     props: object;
@@ -11,7 +12,10 @@ interface PageData {
 // 履歴がだれのものかを覚えておく名前。履歴の鍵と同じで、タブごとに保存する
 const ownerKey = 'history-owner';
 
-const userIdOf = (page: PageData) => (page.props as Partial<SharedData>).auth?.user?.id ?? null;
+// このタブを使っていたのが開発者なら 'true'
+const usedByDeveloperKey = 'used-by-developer';
+
+const userOf = (page: PageData) => (page.props as Partial<SharedData>).auth?.user ?? null;
 
 /**
  * ログアウトしたあとや、別の人がログインしたあとに、「戻る」で前の人の画面が見えないようにする。
@@ -19,6 +23,7 @@ const userIdOf = (page: PageData) => (page.props as Partial<SharedData>).auth?.u
  *
  * 1. ログイン画面が出たら、ほかのタブにも合図を送り、鍵を捨ててログイン画面へ移らせる（鍵はタブごとにあるため）
  * 2. 合図が届かなかったタブ（ほかのサイトを見ていたなど）のために、人が変わっていたら鍵を捨てる
+ * 3. 開発者が使っていたタブにふつうのログイン画面が届いたら、開発者用のログイン画面へ移す
  *
  * 画面を描く前に呼ぶこと。あとから呼ぶと、Inertia が先に履歴を読んで、前の人の画面を出してしまう
  */
@@ -30,19 +35,33 @@ export function protectHistory(initialPage: PageData): void {
     // サーバーから届いた画面。「戻る」で履歴から出した画面では呼ばない
     // （前の人の画面を今の人とまちがえたり、ログイン画面へ戻っただけで合図を送ったりしてしまうため）
     const receiveFromServer = (page: PageData) => {
-        const userId = userIdOf(page);
+        const user = userOf(page);
+        const userId = user?.id ?? null;
+
+        // 時間切れのあとは、サーバーにはだれだったかがわからず、行き先が URL だけで決まる（bootstrap/app.php の redirectGuestsTo）。
+        // 設定の画面は会社の人と同じ URL なので、開発者が、入れない /login に着いてしまう。
+        // 記録は移る前に消す。残すと、そのあと自分で /login を開いた人まで、毎回移してしまう。
+        // 鍵を捨てるのと、ほかのタブへの合図は、移った先のログイン画面でする
+        if (page.component === 'auth/login' && sessionStorage.getItem(usedByDeveloperKey) === 'true') {
+            sessionStorage.removeItem(usedByDeveloperKey);
+            window.location.replace(route('developer.login'));
+            return;
+        }
+
         const ownerId = sessionStorage.getItem(ownerKey);
 
         if (ownerId !== null && ownerId !== userId) {
             router.clearHistory();
         }
-        if (userId === null) {
+        if (user === null) {
             sessionStorage.removeItem(ownerKey);
+            sessionStorage.removeItem(usedByDeveloperKey);
         } else {
-            sessionStorage.setItem(ownerKey, userId);
+            sessionStorage.setItem(ownerKey, user.id);
+            sessionStorage.setItem(usedByDeveloperKey, String(user.is_developer));
         }
 
-        isLoggedIn = userId !== null;
+        isLoggedIn = user !== null;
 
         // clearHistory は、サーバーがログイン画面を出すときに true になる
         // （AuthenticatedSessionController・Developer\LoginController の create）
@@ -54,7 +73,7 @@ export function protectHistory(initialPage: PageData): void {
     receiveFromServer(initialPage);
     router.on('success', (event) => receiveFromServer(event.detail.page));
     router.on('navigate', (event) => {
-        isLoggedIn = userIdOf(event.detail.page) !== null;
+        isLoggedIn = userOf(event.detail.page) !== null;
     });
 
     channel.onmessage = (event: MessageEvent<string>) => {
