@@ -3,6 +3,7 @@ import { FormEventHandler, useRef } from 'react';
 
 import FormField from '@/components/app/form-field';
 import SubmitButton from '@/components/app/submit-button';
+import TextLink from '@/components/text-link';
 import AuthLayout from '@/layouts/auth-layout';
 
 interface ResetPasswordProps {
@@ -69,6 +70,13 @@ export default function ResetPassword({ token, email }: ResetPasswordProps) {
                 />
                 <SubmitButton processing={processing}>パスワードを変える</SubmitButton>
             </form>
+
+            {/* リンクの期限が切れていた人の出口。開いてすぐ気づいた人も押せるように、いつも出す */}
+            <div className="border-t pt-4 text-[15px]">
+                <TextLink href={route('password.request')} className="inline-block py-2.5">
+                    パスワードの再設定をやり直す
+                </TextLink>
+            </div>
         </AuthLayout>
     );
 }
