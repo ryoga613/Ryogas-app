@@ -10,9 +10,8 @@ use App\Models\User;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::get('/', function () {
-    return Inertia::render('welcome');
-})->name('home');
+// 「/」には画面を置かない。/dashboard の門番が、ログインしていない人はログイン画面へ、開発者は開発者の画面へ送る
+Route::get('/', fn () => redirect()->route('dashboard'))->name('home');
 
 // 会社の画面。これから足す会社の画面（案件・お客さんなど）は、すべてこのグループの中に書く
 // （グループの外に書くと、tests/Feature/RouteProtectionTest.php が落ちる）。

@@ -1,101 +1,94 @@
 import { Head, useForm } from '@inertiajs/react';
-import { LoaderCircle } from 'lucide-react';
-import { FormEventHandler } from 'react';
+import { FormEventHandler, useRef } from 'react';
 
-import InputError from '@/components/input-error';
+import FormField from '@/components/app/form-field';
+import ResultMessage from '@/components/app/result-message';
+import SubmitButton from '@/components/app/submit-button';
 import TextLink from '@/components/text-link';
-import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/auth-layout';
 
-interface LoginForm {
-    email: string;
-    password: string;
-    remember: boolean;
-}
-
 interface LoginProps {
-    status?: string;
-    // 使えないアカウントでログアウトさせられたときの理由。うまくいった知らせ（status）とちがい、赤い文字で出す
-    accountError?: string | null;
+    // うまくいった知らせ（「パスワードを再設定しました」など）
+    status: string | null;
+    // 使えないアカウントでログアウトさせられたときの理由
+    accountError: string | null;
     canResetPassword: boolean;
 }
 
 export default function Login({ status, accountError, canResetPassword }: LoginProps) {
-    const { data, setData, post, processing, errors, reset } = useForm<LoginForm>({
-        email: '',
-        password: '',
-        remember: false,
-    });
+    const { data, setData, post, processing, errors, reset, clearErrors } = useForm({ email: '', password: '', remember: false as boolean });
+    const passwordRef = useRef<HTMLInputElement>(null);
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
+        // 前のエラーを消してから送る。残したままだと、同じ失敗が続いたときに文が変わらず、読み上げソフトに伝わらない
+        clearErrors();
         post(route('login'), {
             onFinish: () => reset('password'),
+            // 送信中はボタンが押せなくなり、キーボードの位置（フォーカス）が消えるので、打ち直す欄に戻す
+            onError: () => passwordRef.current?.focus(),
         });
     };
 
     return (
-        <AuthLayout title="Log in to your account" description="Enter your email and password below to log in">
-            <Head title="Log in" />
+        <AuthLayout title="ログイン">
+            <Head title="ログイン" />
 
-            <form className="flex flex-col gap-6" onSubmit={submit}>
-                <div className="grid gap-6">
-                    <div className="grid gap-2">
-                        <Label htmlFor="email">Email address</Label>
-                        <Input
-                            id="email"
-                            type="email"
-                            required
-                            autoFocus
-                            tabIndex={1}
-                            autoComplete="email"
-                            value={data.email}
-                            onChange={(e) => setData('email', e.target.value)}
-                            placeholder="email@example.com"
-                        />
-                        <InputError message={errors.email} />
-                    </div>
+            <ResultMessage message={status ? { text: status, isError: false } : null} />
+            <ResultMessage message={accountError ? { text: accountError, isError: true } : null} />
 
-                    <div className="grid gap-2">
-                        <div className="flex items-center">
-                            <Label htmlFor="password">Password</Label>
-                            {canResetPassword && (
-                                <TextLink href={route('password.request')} className="ml-auto text-sm" tabIndex={5}>
-                                    Forgot password?
-                                </TextLink>
-                            )}
-                        </div>
-                        <Input
-                            id="password"
-                            type="password"
-                            required
-                            tabIndex={2}
-                            autoComplete="current-password"
-                            value={data.password}
-                            onChange={(e) => setData('password', e.target.value)}
-                            placeholder="Password"
-                        />
-                        <InputError message={errors.password} />
-                    </div>
+            <form className="grid gap-5" onSubmit={submit}>
+                <FormField
+                    id="email"
+                    label="メールアドレス"
+                    type="email"
+                    required
+                    autoFocus
+                    autoComplete="email"
+                    value={data.email}
+                    onChange={(e) => setData('email', e.target.value)}
+                    error={errors.email}
+                />
+                <FormField
+                    ref={passwordRef}
+                    id="password"
+                    label="パスワード"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    // 失敗するとこの欄に戻るので、メールアドレスの下に出るエラー（ログインの失敗）も、ここから読めるようにする
+                    aria-describedby={errors.email ? 'email-error' : undefined}
+                    value={data.password}
+                    onChange={(e) => setData('password', e.target.value)}
+                    error={errors.password}
+                />
 
-                    <div className="flex items-center space-x-3">
-                        <Checkbox id="remember" name="remember" tabIndex={3} />
-                        <Label htmlFor="remember">Remember me</Label>
-                    </div>
-
-                    <Button type="submit" className="mt-4 w-full" tabIndex={4} disabled={processing}>
-                        {processing && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                        Log in
-                    </Button>
+                <div className="flex min-h-11 items-center gap-3">
+                    {/* onCheckedChange：チェックが変わるたびに data へ入れる。これがないと、チェックしてもサーバーに送られない */}
+                    <Checkbox id="remember" checked={data.remember} onCheckedChange={(checked) => setData('remember', checked === true)} />
+                    <Label htmlFor="remember" className="py-3 text-[15px] font-normal">
+                        ログインしたままにする
+                    </Label>
                 </div>
+
+                <SubmitButton processing={processing}>ログインする</SubmitButton>
             </form>
 
-            {status && <div className="mb-4 text-center text-sm font-medium text-green-600">{status}</div>}
-
-            {accountError && <div className="mb-4 text-center text-sm font-medium text-red-600">{accountError}</div>}
+            <div className="grid gap-1 border-t pt-4 text-[15px]">
+                {canResetPassword && (
+                    <TextLink href={route('password.request')} className="w-fit py-2.5">
+                        パスワードを忘れた方
+                    </TextLink>
+                )}
+                <p>
+                    はじめての方は{' '}
+                    <TextLink href={route('register')} className="inline-block py-2.5">
+                        会員登録
+                    </TextLink>
+                </p>
+            </div>
         </AuthLayout>
     );
 }

@@ -1,7 +1,8 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { LoaderCircle } from 'lucide-react';
 import { FormEventHandler } from 'react';
 
+import ResultMessage, { type ResultMessageContent } from '@/components/app/result-message';
+import SubmitButton from '@/components/app/submit-button';
 import { Button } from '@/components/ui/button';
 import AuthLayout from '@/layouts/auth-layout';
 
@@ -47,15 +48,15 @@ function messageFor(state: PendingState, companyName: string): { title: string; 
 }
 
 // 申請を送ったあとに出す文。送れなかったときは赤、送れたときは緑
-const statusMessages: Record<JoinRequestStatus, { text: string; className: string }> = {
-    'join-request-sent': { text: '管理者にもう一度お知らせしました。', className: 'text-green-600' },
+const statusMessages: Record<JoinRequestStatus, ResultMessageContent> = {
+    'join-request-sent': { text: '管理者にもう一度お知らせしました。', isError: false },
     'join-request-failed': {
         text: '管理者へのお知らせを送れませんでした。少し時間をおいて「管理者にもう一度知らせる」を押してください。',
-        className: 'text-red-600',
+        isError: true,
     },
     'join-request-throttled': {
         text: 'お知らせを送る回数が多すぎます。1時間ほどたってから、もう一度押してください。',
-        className: 'text-red-600',
+        isError: true,
     },
 };
 
@@ -74,19 +75,19 @@ export default function Pending({ state, companyName, status, contactEmail }: Pe
     };
 
     return (
-        <AuthLayout title={title} description="">
+        <AuthLayout title={title}>
             <Head title={title} />
 
-            <div className="text-muted-foreground space-y-1 text-center text-sm">
+            <div className="space-y-1 text-[15px]">
                 {body.map((line) => (
                     <p key={line}>{line}</p>
                 ))}
             </div>
 
-            {statusMessage && <p className={`text-center text-sm font-medium ${statusMessage.className}`}>{statusMessage.text}</p>}
+            <ResultMessage message={statusMessage} />
 
             {contactEmail && (
-                <p className="text-muted-foreground text-center text-sm">
+                <p className="text-[15px]">
                     お問い合わせ：
                     <a href={`mailto:${contactEmail}`} className="underline underline-offset-4">
                         {contactEmail}
@@ -96,14 +97,11 @@ export default function Pending({ state, companyName, status, contactEmail }: Pe
 
             {state === 'member_pending' && (
                 <form onSubmit={resend}>
-                    <Button disabled={processing} className="w-full">
-                        {processing && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                        管理者にもう一度知らせる
-                    </Button>
+                    <SubmitButton processing={processing}>管理者にもう一度知らせる</SubmitButton>
                 </form>
             )}
 
-            <Button variant="secondary" className="w-full" asChild>
+            <Button variant="outline" size="lg" className="w-full" asChild>
                 <Link href={route('logout')} method="post" as="button">
                     ログアウト
                 </Link>

@@ -1,41 +1,34 @@
-// Components
-import { Head, useForm } from '@inertiajs/react';
-import { LoaderCircle } from 'lucide-react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { FormEventHandler } from 'react';
 
-import TextLink from '@/components/text-link';
+import ResultMessage from '@/components/app/result-message';
+import SubmitButton from '@/components/app/submit-button';
 import { Button } from '@/components/ui/button';
 import AuthLayout from '@/layouts/auth-layout';
 
-export default function VerifyEmail({ status }: { status?: string }) {
+export default function VerifyEmail({ status }: { status: string | null }) {
     const { post, processing } = useForm({});
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-
         post(route('verification.send'));
     };
 
     return (
-        <AuthLayout title="Verify email" description="Please verify your email address by clicking on the link we just emailed to you.">
-            <Head title="Email verification" />
+        <AuthLayout title="確認メールを送りました" description="メールのリンクを押してください。">
+            <Head title="メールアドレスの確認" />
 
-            {status === 'verification-link-sent' && (
-                <div className="mb-4 text-center text-sm font-medium text-green-600">
-                    A new verification link has been sent to the email address you provided during registration.
-                </div>
-            )}
+            <ResultMessage message={status === 'verification-link-sent' ? { text: '確認メールをもう一度送りました。', isError: false } : null} />
 
-            <form onSubmit={submit} className="space-y-6 text-center">
-                <Button disabled={processing} variant="secondary">
-                    {processing && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                    Resend verification email
-                </Button>
-
-                <TextLink href={route('logout')} method="post" className="mx-auto block text-sm">
-                    Log out
-                </TextLink>
+            <form onSubmit={submit}>
+                <SubmitButton processing={processing}>メールをもう一度送る</SubmitButton>
             </form>
+
+            <Button variant="outline" size="lg" className="w-full" asChild>
+                <Link href={route('logout')} method="post" as="button">
+                    ログアウト
+                </Link>
+            </Button>
         </AuthLayout>
     );
 }

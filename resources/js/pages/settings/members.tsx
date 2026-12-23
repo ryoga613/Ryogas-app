@@ -272,7 +272,7 @@ export default function Members({ applicants, members, suspended, joinCode, stat
                                         <p className="text-muted-foreground break-all">{applicant.email}</p>
                                         <p className="text-muted-foreground">{applicant.applied_at} 申請</p>
                                         {!applicant.is_verified && (
-                                            <p className="text-red-600 dark:text-red-400">
+                                            <p className="text-destructive">
                                                 メール未確認（本人が確認メールのボタンを押すと、承認できるようになります）
                                             </p>
                                         )}

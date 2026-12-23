@@ -26,7 +26,7 @@ class RouteProtectionTest extends TestCase
         'GET /', 'GET up',
         'GET login', 'POST login',
         'GET developer/login', 'POST developer/login',
-        'POST register/company', 'POST register/join',
+        'GET register', 'POST register/company', 'POST register/join',
         'GET forgot-password', 'POST forgot-password',
         'GET reset-password/{token}', 'POST reset-password',
         // Laravel が用意する、ファイルを返す・受けとるルート。署名つきの URL でないと 403 になる（ServeFile・ReceiveFile）
@@ -45,7 +45,7 @@ class RouteProtectionTest extends TestCase
     // 頭の文字（settings/…）で決めないのは、Task 10・21 で足す会社の設定（settings/members など）が、
     // 会社の画面の守り（verified・company-member）なしで通ってしまうため
     private const PERSONAL_SETTINGS_URIS = [
-        'settings', 'settings/profile', 'settings/password', 'settings/appearance',
+        'settings', 'settings/profile', 'settings/password',
     ];
 
     public function test_every_route_is_protected(): void
