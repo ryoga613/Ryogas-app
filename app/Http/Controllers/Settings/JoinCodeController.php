@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
 
 // 会社コードを作り直す（管理者だけ）
 class JoinCodeController extends Controller
@@ -15,6 +16,8 @@ class JoinCodeController extends Controller
     {
         $regenerateJoinCode->handle($admin);
 
-        return redirect()->route('settings.members')->with('status', 'join-code-regenerated');
+        Inertia::flash('success', '会社コードを作り直しました。古いコードはもう使えません。');
+
+        return redirect()->route('settings.members');
     }
 }

@@ -48,21 +48,32 @@ class CompanyController extends Controller
     {
         $sent = $approveCompany->handle($company, $developer);
 
-        return $this->backToList($sent ? 'company-approved' : 'company-approved-mail-failed');
+        if ($sent) {
+            Inertia::flash('success', '承認しました。管理者に、会社コード入りのメールを送りました。');
+
+            return $this->backToList();
+        }
+
+        // 消えるトーストでは見落とすので、画面の中に出す（文は developer/companies.tsx にある）
+        return $this->backToList()->with('status', 'company-approved-mail-failed');
     }
 
     public function suspend(Company $company, #[CurrentUser] User $developer, SuspendCompany $suspendCompany): RedirectResponse
     {
         $suspendCompany->handle($company, $developer);
 
-        return $this->backToList('company-suspended');
+        Inertia::flash('success', '停止しました。');
+
+        return $this->backToList();
     }
 
     public function resume(Company $company, #[CurrentUser] User $developer, ResumeCompany $resumeCompany): RedirectResponse
     {
         $resumeCompany->handle($company, $developer);
 
-        return $this->backToList('company-resumed');
+        Inertia::flash('success', '再開しました。');
+
+        return $this->backToList();
     }
 
     /**
@@ -94,8 +105,8 @@ class CompanyController extends Controller
     }
 
     // もとの一覧へ戻る（しぼり込みの ?status= も残る）
-    private function backToList(string $status): RedirectResponse
+    private function backToList(): RedirectResponse
     {
-        return back(fallback: route('developer.companies'))->with('status', $status);
+        return back(fallback: route('developer.companies'));
     }
 }

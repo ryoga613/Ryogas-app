@@ -39,6 +39,8 @@ class BlockedEmailController extends Controller
     {
         $unblockEmail->handle($blockedEmail, $developer);
 
-        return redirect()->route('developer.blocked-emails')->with('status', 'email-unblocked');
+        Inertia::flash('success', '解除しました。このメールアドレスで、また登録できます。');
+
+        return redirect()->route('developer.blocked-emails');
     }
 }

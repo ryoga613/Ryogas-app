@@ -1,5 +1,6 @@
 import { type SharedData } from '@/types';
 import { router } from '@inertiajs/react';
+import { toast } from 'sonner';
 
 // Inertia が画面に渡すデータのうち、ここで使うもの
 interface PageData {
@@ -104,10 +105,14 @@ export function protectHistory(initialPage: PageData): void {
                     movedToLogin = userOf(page) === null && new URL(page.url, window.location.origin).pathname !== pathBefore;
                 },
                 // ログイン画面へ移らなければ、操作できたように見えるので、できなかったことを伝える（通信が切れて取り直せなかったときも）。
-                // TODO: Task 11-3 でトーストを作ったら、window.alert から置きかえる
+                // 見落とさないように、閉じるまで消さない。id があるので、何度起きても1つにまとまる
                 onFinish: () => {
                     if (!movedToLogin) {
-                        window.alert('時間がたったため、操作できませんでした。もう一度操作してください。');
+                        toast.error('時間がたったため、操作できませんでした。もう一度操作してください。', {
+                            id: 'expired',
+                            duration: Infinity,
+                            closeButton: true,
+                        });
                     }
                 },
             });

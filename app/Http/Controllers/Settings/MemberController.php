@@ -66,28 +66,31 @@ class MemberController extends Controller
     {
         $sent = $approveMember->handle($admin, $user, $request->role());
 
-        return $this->backToList($sent ? 'member-approved' : 'member-approved-mail-failed');
+        return $sent
+            ? $this->backToList('承認しました。本人にメールを送りました。')
+            // 消えるトーストでは見落とすので、画面の中に出す（文は settings/members.tsx にある）
+            : redirect()->route('settings.members')->with('status', 'member-approved-mail-failed');
     }
 
     public function report(User $user, #[CurrentUser] User $admin, ReportMember $reportMember): RedirectResponse
     {
         $reportMember->handle($admin, $user);
 
-        return $this->backToList('member-reported');
+        return $this->backToList('報告しました。このメールアドレスは、もう登録できません。');
     }
 
     public function suspend(User $user, #[CurrentUser] User $admin, SuspendMember $suspendMember): RedirectResponse
     {
         $suspendMember->handle($admin, $user);
 
-        return $this->backToList('member-suspended');
+        return $this->backToList('停止しました。');
     }
 
     public function resume(User $user, #[CurrentUser] User $admin, ResumeMember $resumeMember): RedirectResponse
     {
         $resumeMember->handle($admin, $user);
 
-        return $this->backToList('member-resumed');
+        return $this->backToList('再開しました。');
     }
 
     public function update(
@@ -106,7 +109,7 @@ class MemberController extends Controller
             $changeTakkenNumber->handle($admin, $user, $request->validated('takken_number'));
         }
 
-        return $this->backToList('member-updated');
+        return $this->backToList('保存しました。');
     }
 
     /** @return array<string, mixed> */
@@ -122,8 +125,11 @@ class MemberController extends Controller
         ];
     }
 
-    private function backToList(string $status): RedirectResponse
+    // 一覧へ戻り、うまくいったことをトーストで知らせる
+    private function backToList(string $success): RedirectResponse
     {
-        return redirect()->route('settings.members')->with('status', $status);
+        Inertia::flash('success', $success);
+
+        return redirect()->route('settings.members');
     }
 }

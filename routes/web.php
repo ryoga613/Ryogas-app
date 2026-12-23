@@ -71,5 +71,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('pending.join-request');
 });
 
+// どのルートにも合わない URL。書かなくても 404 になるが、そのときは web のミドルウェア（セッションなど）が動かず、
+// だれがログインしているかがわからない。すると、ブラウザが「人が変わった」と思って、履歴の鍵を捨ててしまう（protect-history.ts）
+Route::fallback(fn () => abort(404));
+
 require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';

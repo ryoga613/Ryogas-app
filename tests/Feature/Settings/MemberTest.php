@@ -55,7 +55,7 @@ class MemberTest extends TestCase
         $this->actingAs($this->admin)->from(self::URL)->post($this->url($member, 'approve'))
             ->assertRedirect(self::URL)
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('status', 'member-approved');
+            ->assertInertiaFlash('success', '承認しました。本人にメールを送りました。');
 
         $member->refresh();
         $this->assertSame(UserStatus::Active, $member->status);
@@ -121,7 +121,7 @@ class MemberTest extends TestCase
         $member = $this->member('pending', ['email' => 'someone@example.com']);
 
         $this->actingAs($this->admin)->post($this->url($member, 'report'))
-            ->assertSessionHasNoErrors()->assertSessionHas('status', 'member-reported');
+            ->assertSessionHasNoErrors()->assertInertiaFlash('success', '報告しました。このメールアドレスは、もう登録できません。');
 
         $member->refresh();
         $this->assertSame(UserStatus::Reported, $member->status);
@@ -166,12 +166,12 @@ class MemberTest extends TestCase
     {
         $member = $this->member('active', ['approved_at' => '2026-12-01 09:00:00']);
 
-        $this->actingAs($this->admin)->post($this->url($member, 'suspend'))->assertSessionHas('status', 'member-suspended');
+        $this->actingAs($this->admin)->post($this->url($member, 'suspend'))->assertInertiaFlash('success', '停止しました。');
         $this->assertRecorded('member.suspended', $member);
         $this->actingAs($member->refresh())->get('/dashboard')->assertRedirect(route('login', absolute: false));
         $this->assertGuest();
 
-        $this->actingAs($this->admin)->post($this->url($member, 'resume'))->assertSessionHas('status', 'member-resumed');
+        $this->actingAs($this->admin)->post($this->url($member, 'resume'))->assertInertiaFlash('success', '再開しました。');
         $this->assertRecorded('member.resumed', $member);
         $this->assertSame('2026-12-01 09:00:00', $member->refresh()->approved_at?->format('Y-m-d H:i:s'));
         $this->actingAs($member)->get('/dashboard')->assertOk();
@@ -182,7 +182,7 @@ class MemberTest extends TestCase
         $member = $this->member('active');
         $this->actingAs($this->admin);
 
-        $this->put($this->url($member), ['role' => 'admin'])->assertSessionHas('status', 'member-updated');
+        $this->put($this->url($member), ['role' => 'admin'])->assertInertiaFlash('success', '保存しました。');
         $this->assertSame(UserRole::Admin, $member->refresh()->role);
         $this->assertRecorded('member.role_changed', $member);
 

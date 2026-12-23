@@ -27,7 +27,7 @@ class BlockedEmailTest extends TestCase
         $this->actingAs($developer)->from('/developer/blocked-emails')
             ->delete("/developer/blocked-emails/{$blocked->id}")
             ->assertRedirect('/developer/blocked-emails')
-            ->assertSessionHas('status', 'email-unblocked');
+            ->assertInertiaFlash('success', '解除しました。このメールアドレスで、また登録できます。');
 
         $this->assertModelMissing($blocked);
         $this->assertModelMissing($reported);
@@ -71,7 +71,7 @@ class BlockedEmailTest extends TestCase
         $this->actingAs(User::factory()->developer()->create());
         $url = "/developer/blocked-emails/{$blocked->id}";
 
-        $this->delete($url)->assertSessionHas('status', 'email-unblocked');
+        $this->delete($url)->assertInertiaFlash('success', '解除しました。このメールアドレスで、また登録できます。');
         $this->delete($url)->assertRedirect(route('developer.blocked-emails', absolute: false))
             ->assertSessionHas('status', 'email-already-unblocked');
     }

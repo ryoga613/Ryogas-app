@@ -386,29 +386,32 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 11: ログインまわりの画面と共通の枠
 
-**Files:** `resources/js/layouts/app-shell.tsx`、`resources/js/pages/auth/{login,register,verify-email,forgot-password,reset-password,pending}.tsx`、`resources/js/components/app/{empty-state,toast}.tsx`、`resources/js/pages/errors/{403,404,500}.tsx`、`resources/css/app.css`、`app/Http/Middleware/HandleInertiaRequests.php`、Test: `tests/Feature/Auth/PagesTest.php`
+**Files:** `resources/js/layouts/app-shell.tsx`、`resources/js/pages/auth/{login,register,verify-email,forgot-password,reset-password,pending}.tsx`、`resources/js/components/app/empty-state.tsx`、`resources/js/components/ui/sonner.tsx`、`resources/js/pages/errors/error.tsx`、`resources/css/app.css`、`app/Http/Middleware/HandleInertiaRequests.php`、Test: `tests/Feature/Auth/PagesTest.php`
 
 **Interfaces:**
 
-- Produces: `AppShell`（`title`、`back?`、`actions?`。PC は左メニュー、スマホは下のタブ）、`EmptyState`（`message`、`action?`）、社員の画面（Task 10 で作った）も `AppShell` にのせかえる。共有 props `auth.user`（id・name・role・is\_developer・company\_name。role は Task 10 で足した）と `flash.success`
+- Produces: `AppShell`（`title`、`back?`、`actions?`。PC は左メニュー、スマホは下のタブ）、`EmptyState`（`message`、`action?`）、社員の画面（Task 10 で作った）も `AppShell` にのせかえる。共有 props `auth.user`（id・name・role・is\_developer・company\_name。role は Task 10 で足した）。うまくいった知らせは `Inertia::flash('success', …)`
 - 確認のダイアログは、Task 9 で作った `ConfirmDialog`（`open`、`onOpenChange`、`title`、`body`、`buttons`、`processing?`、`error?`。「キャンセル」はいつも出る）を使う
 - 色・文字・部品は 03 の 1章
 
-* PR は3つに分ける。**11-1**：色と文字の土台、ログインまわりの画面（会員登録・ログイン・パスワードの再設定・メール認証・承認待ち）。**11-2**：「戻る」の問題2つと、パスワードを変えたらほかの端末もログアウトさせること（下に書いた）。**11-3**：残りの枠（スマホの下のタブ、トースト、エラーの画面、自分の設定の日本語化）と、開発者の「会社」を 03 の 15章の並べ方にする
+* PR は4つに分ける。**11-1**：色と文字の土台、ログインまわりの画面（会員登録・ログイン・パスワードの再設定・メール認証・承認待ち）。**11-2**：「戻る」の問題2つと、パスワードを変えたらほかの端末もログアウトさせること（下に書いた）。**11-3**：エラーの画面とトースト（下に書いた）。**11-4**：残りの枠（スマホの下のタブ、自分の設定の日本語化、使わなくなった部品の片づけ）と、開発者の「会社」を 03 の 15章の並べ方にする
 * Task 11 の前に、共通の枠のうち次のものは済ませた：アプリを使える人の全部の画面（開発者の画面も。メール認証と承認待ちの画面はのぞく）に、同じサイドバーとヘッダーを出す（`DeveloperLayout` の中で `AppLayout` を使う）。メニューの中身は `components/app-sidebar.tsx` の `menuFor()` が、共有 props の `role` と `is_developer` を見て選ぶ。サイドバーのメニュー・名前のメニュー・ロゴの名前は日本語にした
 * 枠でまだ残っているもの：ヘッダーに出る、自分の設定の画面の名前（Profile settings など）、サイドバーを開け閉めするボタンの説明（Toggle Sidebar）と、スマホのメニューの読み上げ用の名前（Sidebar Navigation）、使わなくなった部品（`nav-footer.tsx`・`app-header.tsx`・`app-header-layout.tsx`）
 * 11-2 で直したもの：
   * ログアウトしたあとに「戻る」を押すと前の画面の中身が見える問題：Inertia の履歴をいつも暗号化し（`config/inertia.php` の `history.encrypt`）、2つのログイン画面を出すときに鍵を捨てさせる（`Inertia::clearHistory()`）。https か localhost でないと暗号化できず、ログインもリンクも、押しても画面が変わらない（スマホの実機で `http://192.168.…` を開いて試すこともできない。実機で見るときは https にする）
   * URL から直接開いた画面は、ブラウザ自身も保存していて「戻る」で見えるので、どの画面にも `Cache-Control: no-store` をつける（`bootstrap/app.php` の `cache.headers:no_store`）
   * 履歴の鍵はタブごとにあるので、ログアウトをほかのタブにも知らせて、鍵を捨ててログイン画面へ移らせる。合図が届かなかったタブ（ほかのサイトを見ていたなど）は、次に開いたときに人が変わっていたら鍵を捨てる（どちらも `resources/js/lib/protect-history.ts`）
-  * 時間切れのあとに「ログアウト」などを押すと 419 になり、画面が残っていた。今の画面のデータだけを取り直し、ログインが切れていればログイン画面へ移る（同じファイル）。切れていない人（「ログインしたままにする」の人や、会員登録の途中の人）は、入力が残ったまま（ログインと会員登録のパスワードだけは打ち直し）、もう一度押すことになるので、「もう一度操作してください」と `window.alert` で知らせる。11-3 でトーストを作ったら、それに置きかえる
+  * 時間切れのあとに「ログアウト」などを押すと 419 になり、画面が残っていた。今の画面のデータだけを取り直し、ログインが切れていればログイン画面へ移る（同じファイル）。切れていない人（「ログインしたままにする」の人や、会員登録の途中の人）は、入力が残ったまま（ログインと会員登録のパスワードだけは打ち直し）、もう一度押すことになるので、「もう一度操作してください」とトーストで知らせる
   * 時間切れの開発者が設定の画面（会社の人と同じ URL）を触ると、サーバーにはだれだったかがわからず、入れない `/login` に着く。開発者が使っていたタブなら `/developer/login` へ移す（同じファイル）。新しいタブで直接開いたときは、記録がないので `/login` に着く
-  * `no-store` がつくのは、うまくいった返事（200 番台）だけ。11-3 でエラーの画面を Inertia で作ると、名前とメールアドレスが入るので、そこにもつける
-  * ログアウトしたあとに「戻る」を押すと、その画面が「ログインしたあとの行き先」として記録され、次にログインした人が開けない画面（403）へ送られることがある。11-3 の 403 の画面に「ホームへ」のリンクを置く
+  * `no-store` がつくのは、うまくいった返事（200 番台）だけ。エラーの画面にも、名前とメールアドレスが props に入るので、`bootstrap/app.php` の `withExceptions` でつける
+  * ログアウトしたあとに「戻る」を押すと、その画面が「ログインしたあとの行き先」として記録され、次にログインした人が開けない画面（403）へ送られることがある。403 の画面に「ホームへ戻る」を置いた
   * 「戻る」で真っ白になる問題（`scrollRegions` のエラー）：Inertia 2.0.3 の不具合だったので、`@inertiajs/react` を 2.3.29 に上げた
   * パスワードを変えたら、ログイン中のほかの端末もログアウトさせる（`bootstrap/app.php` の `authenticateSessions()` と、`LogoutWhenPasswordChanged`）
+* 11-3 で作ったもの：
+  * エラーの画面（`pages/errors/error.tsx`）：403・404・429・500 で使う。`bootstrap/app.php` の `withExceptions` が、エラーの返事を差しかえる。開発中（`APP_DEBUG=true`）の 500 は、Laravel のくわしい画面のまま。419 は差しかえない（Inertia の画面にすると `protect-history.ts` が気づけない）
+  * トースト（`components/ui/sonner.tsx`。部品は `sonner`）：うまくいった知らせは、コントローラーで `Inertia::flash('success', '停止しました。')` と書くと出る（`lib/flash-toast.ts`）。失敗や、気をつけてほしいことは、消えると見落とすので、トーストにせず画面の中に出す（`ResultMessage`）
 * 開発者用のログイン画面（`pages/developer/login.tsx`）はもう作ってある。「ログインしたままにする」が効かない問題と、パスワードの再設定の画面から開発者用のログイン画面へ戻れない問題は、11-1 で直した
-* [ ] **Step 1:** テスト：各画面が正しい Inertia コンポーネントを返す。存在しない URL で `errors/404`（`bootstrap/app.php` の例外処理で Inertia の画面を返す）
+* [ ] **Step 1:** テスト：各画面が正しい Inertia コンポーネントを返す。存在しない URL で `errors/error`（`bootstrap/app.php` の例外処理で Inertia の画面を返す）
 * [ ] **Step 2:** FAIL → 画面を作る（03 の 2〜5章）→ PASS、`sail npm run build` が通る。Mailpit（http://localhost:8025）で確認メールが日本語で届くのを目で見る → コミット「ログインまわりの画面」
 
 ## ③ 案件
