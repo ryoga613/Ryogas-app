@@ -72,7 +72,21 @@ export function protectHistory(initialPage: PageData): void {
     router.on('invalid', (event) => {
         if (event.detail.response.status === 419) {
             event.preventDefault();
-            router.reload();
+
+            const pathBefore = window.location.pathname;
+            let movedToLogin = false;
+            router.reload({
+                onSuccess: (page) => {
+                    movedToLogin = new URL(page.url, window.location.origin).pathname !== pathBefore;
+                },
+                // 同じ画面のままだと、操作できたように見えるので、できなかったことを伝える（通信が切れて取り直せなかったときも）。
+                // TODO: Task 11-3 でトーストを作ったら、window.alert から置きかえる
+                onFinish: () => {
+                    if (!movedToLogin) {
+                        window.alert('時間がたったため、操作できませんでした。もう一度操作してください。');
+                    }
+                },
+            });
         }
     });
 }
