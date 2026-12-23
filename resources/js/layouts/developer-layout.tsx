@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
 
 import ResultMessage, { type ResultMessageContent } from '@/components/app/result-message';
+import Heading from '@/components/heading';
 import AppLayout from '@/layouts/app-layout';
 
 interface DeveloperLayoutProps {
@@ -20,11 +21,8 @@ export default function DeveloperLayout({ title, message, actions, children }: D
         <AppLayout breadcrumbs={[{ title, href: '' }]}>
             <Head title={title} />
 
-            <div className="w-full max-w-5xl space-y-4 px-4 py-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h1 className="text-xl font-semibold">{title}</h1>
-                    {actions}
-                </div>
+            <div className="w-full max-w-[960px] space-y-4 px-4 py-6">
+                <Heading title={title}>{actions}</Heading>
 
                 <ResultMessage message={message} />
 

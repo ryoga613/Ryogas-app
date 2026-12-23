@@ -39,6 +39,8 @@ class CompanyController extends Controller
 
         return Inertia::render('developer/companies', [
             'companies' => $companies->map(fn (Company $company): array => $this->toRow($company)),
+            // しぼり込んでいても、全体の数を渡す（しぼっている間に、承認待ちを見落とさないように）
+            'pendingCount' => Company::query()->where('status', CompanyStatus::Pending)->count(),
             'filter' => $status?->value,
             'status' => $request->session()->get('status'),
         ]);
@@ -96,7 +98,8 @@ class CompanyController extends Controller
             'license_number' => $company->license_number,
             'status' => $company->status->value,
             'status_label' => $company->status->label(),
-            'registered_on' => $company->created_at?->format('Y/n/j'),
+            // 年は、今年でないときだけ出す（画面モックの1章）
+            'registered_on' => $company->created_at?->format($company->created_at->isCurrentYear() ? 'n/j' : 'Y/n/j'),
             'admins' => $admins,
             'members_count' => $company->getAttribute('members_count'),
             // ボタンを押せるかの目安。本当に承認してよいかは、ApproveCompany がもう一度確かめる

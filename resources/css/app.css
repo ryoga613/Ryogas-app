@@ -36,6 +36,7 @@
     --color-destructive-foreground: var(--destructive-foreground);
 
     --color-success: var(--success);
+    --color-warning: var(--warning);
 
     --color-border: var(--border);
     --color-input: var(--input);
@@ -91,11 +92,14 @@
     --destructive: #b3380b;
     --destructive-foreground: #ffffff;
     --success: #2b6a3f;
+    --warning: #80540a;
     --border: #d5ded2;
     --input: #a9b8ab;
     --ring: #508c63;
     /* 角の丸みのもと。ボタンや入力欄（rounded-md）は、これより 2px 小さい 8px になる */
     --radius: 10px;
+    /* トーストを出す、画面の下からの高さ。スマホでは、下のタブ（64px）の上 */
+    --toast-bottom: calc(80px + env(safe-area-inset-bottom));
     --sidebar-background: #122f27;
     --sidebar-foreground: #e0ebe3;
     --sidebar-primary: #dce9ce;
@@ -105,6 +109,12 @@
     --sidebar-hover: #24473b;
     --sidebar-border: #35524a;
     --sidebar-ring: #8fbf9e;
+}
+
+@media (min-width: 48rem) {
+    :root {
+        --toast-bottom: 24px;
+    }
 }
 
 @layer base {
