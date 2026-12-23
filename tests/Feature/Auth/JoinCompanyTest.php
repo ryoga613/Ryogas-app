@@ -13,6 +13,7 @@ use App\Notifications\MemberJoinRequested;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
@@ -88,6 +89,17 @@ class JoinCompanyTest extends TestCase
         }
 
         $this->assertFalse(User::query()->where('email', 'yamamoto@a.test')->exists());
+    }
+
+    // 会員登録で入ったときも、前に残っていた「ログインしたままにする」のクッキーを消す
+    public function test_joining_removes_old_remember_cookie(): void
+    {
+        Company::factory()->create(['join_code' => 'K7P2-QX9M']);
+        $cookieName = Auth::guard('web')->getRecallerName();
+
+        $this->withCookie($cookieName, 'old-cookie')
+            ->post('/register/join', $this->validInput())
+            ->assertCookieExpired($cookieName);
     }
 
     // 止めたメールアドレスは、大文字で入れても参加できない

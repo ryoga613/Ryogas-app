@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
@@ -37,6 +38,11 @@ class PasswordController extends Controller
         $request->user()->update([
             'password' => Hash::make($validated['password']),
         ]);
+
+        // ほかの端末は、LogoutWhenPasswordChanged（ミドルウェア）が、次に画面を開いたときにログアウトさせる。
+        // ここで呼ぶのは、変えた本人の「ログインしたままにする」のクッキーを、新しいパスワードのものに作り直すため。
+        // 作り直さないと、本人もセッションが切れたときにログインし直すことになる
+        Auth::logoutOtherDevices($validated['password']);
 
         return back();
     }

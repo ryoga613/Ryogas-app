@@ -26,8 +26,8 @@ export function useConfirmedRequest() {
             answered = true;
             setOpen(false);
         };
-        // invalid：419（ログインの期限切れ）や 500 など、Inertia の画面ではない答えが返ったとき。
-        // Inertia がエラー画面を上に重ねて出すので、ダイアログは閉じる
+        // invalid：419（時間切れ）や 500 など、Inertia の画面ではない答えが返ったとき。
+        // 419 は lib/protect-history.ts が理由を知らせ、ほかは Inertia がエラー画面を上に重ねて出すので、ダイアログは閉じる
         // （開いたままだと、エラー画面の下にかくれたボタンを、見えないまま押せてしまうため）
         const stopListening = router.on('invalid', close);
 

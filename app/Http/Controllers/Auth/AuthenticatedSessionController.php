@@ -19,6 +19,10 @@ class AuthenticatedSessionController extends Controller
      */
     public function create(Request $request): Response
     {
+        // ブラウザの履歴に残っている画面の中身を、読めなくする（履歴の鍵を捨てさせる。config/inertia.php の history）。
+        // ログアウトの処理ではなくここに書くのは、停止された人・時間切れの人・ほかの端末でパスワードを変えた人も、必ずここに来るから
+        Inertia::clearHistory();
+
         return Inertia::render('auth/login', [
             'canResetPassword' => Route::has('password.request'),
             'status' => $request->session()->get('status'),
