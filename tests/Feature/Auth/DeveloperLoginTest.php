@@ -188,6 +188,24 @@ class DeveloperLoginTest extends TestCase
         $this->assertGuest();
     }
 
+    // 止まるのは1分だけ。1分たったら、正しいパスワードでまた入れる
+    public function test_login_is_possible_again_after_one_minute(): void
+    {
+        $this->freezeTime();
+        $user = User::factory()->active()->create();
+        for ($count = 1; $count <= 5; $count++) {
+            $this->login('/login', $user, 'wrong');
+        }
+
+        $this->travel(59)->seconds();
+        $this->login('/login', $user);
+        $this->assertGuest();
+
+        $this->travel(2)->seconds();
+        $this->login('/login', $user)->assertSessionHasNoErrors();
+        $this->assertAuthenticatedAs($user);
+    }
+
     // 「ログインしたままにする」は、開発者には使わせない（画面になくても、直接送られることがある）
     public function test_developer_is_never_remembered(): void
     {

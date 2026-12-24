@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CustomerCaseController;
 use App\Http\Controllers\Developer\BlockedEmailController;
 use App\Http\Controllers\Developer\CompanyController;
 use App\Http\Controllers\PendingController;
@@ -24,6 +25,10 @@ Route::middleware(['auth', 'verified', 'can-use-app', 'company-member'])->group(
     Route::get('dashboard', function () {
         return Inertia::render('dashboard');
     })->name('dashboard');
+
+    // 案件（お客さん）。登録は、会社の人ならだれでもできる
+    Route::get('cases/create', [CustomerCaseController::class, 'create'])->name('cases.create');
+    Route::post('cases', [CustomerCaseController::class, 'store'])->name('cases.store');
 
     // 会社の設定（管理者だけ）。だれが何をしてよいかは、can で app/Policies/UserPolicy.php に聞く
     Route::get('settings/members', [MemberController::class, 'index'])->can('viewAny', User::class)->name('settings.members');

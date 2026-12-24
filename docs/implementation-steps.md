@@ -74,7 +74,7 @@
 | app/Policies/ | `UserPolicy`、`CustomerCasePolicy`、`MessagePolicy`、`ApplicationPolicy`、`CostEstimatePolicy` |
 | app/Http/Middleware/ | `EnsureUserCanUseApp`、`EnsureDeveloper` |
 | app/Notifications/ | 6つのメール通知 |
-| config/status\_todos.php | 自動のやることの文言と初期の日数 |
+| config/status\_todos.php | 自動のやることの文言と期限の日数（全社共通） |
 | resources/js/pages/ | `auth/`、`home/`、`cases/`、`properties/`、`estimates/`、`applications/`、`settings/`、`developer/`、`apply/`、`errors/` |
 | resources/js/components/app/ | 画面で使い回す部品 |
 
@@ -425,26 +425,27 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 12: お客さんの登録と自動のやること
 
-**Files:** `app/Actions/Cases/{CreateAutoTodos,CreateCustomerCase}.php`、`app/Http/Requests/StoreCustomerCaseRequest.php`、`app/Http/Controllers/CustomerCaseController.php`、`resources/js/pages/cases/create.tsx`、Test: `tests/Feature/Cases/CreateCaseTest.php`、`tests/Unit/CreateAutoTodosTest.php`
+**Files:** `app/Actions/Cases/{CreateAutoTodos,CreateCustomerCase}.php`、`app/Http/Requests/StoreCustomerCaseRequest.php`、`app/Http/Controllers/CustomerCaseController.php`、`resources/js/pages/cases/create.tsx`、Test: `tests/Feature/Cases/{CreateCaseTest,CreateAutoTodosTest}.php`
 
 **Interfaces:**
 
 - Produces:
-  - `CreateAutoTodos::handle(CustomerCase $case, string $key): Collection<Todo>`：`config("status_todos.$key")` の titles ごとに1件。日数は config の days（全社共通）。期限は from が viewing\_date なら内見日 ＋ days、それ以外は今日 ＋ days（unit が months なら addMonthsNoOverflow）。source は key が form\_submitted なら form、ほかは auto。auto\_key に key
+  - `CreateAutoTodos::handle(CustomerCase $case, string $key): Collection<Todo>`：`config("status_todos.$key")` の titles ごとに1件。日数は config の days（全社共通）。期限は from が viewing\_date なら内見日 ＋ days、それ以外は今日 ＋ days（unit が months なら addMonthsNoOverflow）。source は key が form\_submitted なら form、ほかは auto。auto\_key は config の auto\_key
   - `CreateCustomerCase::handle(User $by, array $data): CustomerCase`
 - ルート：`GET /cases/create`、`POST /cases`
 
-入力チェック：nickname 必須・50文字まで、referral\_source 50文字まで、assignee\_ids 必須で1人以上・同じ会社の active な社員、primary\_assignee\_id 必須で assignee\_ids の中、budget 0以上の整数、ほかは任意。
+入力チェック：nickname 必須・50文字まで、referral\_source 50文字まで、assignee\_ids 必須で1人以上・同じ会社の active な社員、primary\_assignee\_id 必須で assignee\_ids の中、budget 0〜10,000,000 の整数、area・layout・move\_in\_timing 255文字まで、must\_haves・memo 2,000文字まで。営業は自分を外せない（管理者は外せる）。
+
+登録したあとは案件詳細へ移す。案件詳細は Task 16 で作るので、それまではホームへ戻す（Task 16 で `CustomerCaseController::store` の行き先を直す）。
 
 1つのトランザクションで：案件（hearing、last\_action\_at 今）、担当者、希望条件（どれか入っていれば）、履歴（from null → hearing）、自動のやること `hearing`、Audit `case.created`。
 
-- [ ] **Step 1:** テスト：
+- [x] **Step 1:** テスト：
   - 登録で上のものが全部でき、やること「希望条件を聞く」の期限が翌日
-  - 会社の hearing の日数を3にしておくと期限が3日後
   - 希望条件が空なら customer\_wishes は0行
   - ほかの会社の社員は担当にできない（`assignee_ids.0`）、primary\_assignee\_id が assignee\_ids にないとエラー
-  - 単体：`moved_in` は1か月後（1/31 → 2/28）、`contract` で2件、`viewing_followup` は内見日の翌日、`form_submitted` は source form
-- [ ] **Step 2:** FAIL → 作る → PASS。画面（03 の 7章）→ コミット「お客さんの登録と自動のやること」
+  - `moved_in` は1か月後（1/31 → 2/28）、`contract` で2件、`viewing_followup` は内見日の翌日、`form_submitted` は source form
+- [x] **Step 2:** FAIL → 作る → PASS。画面（03 の 7章）→ コミット「お客さんの登録と自動のやること」
 
 ### Task 13: ステータスと内見日を変える
 
