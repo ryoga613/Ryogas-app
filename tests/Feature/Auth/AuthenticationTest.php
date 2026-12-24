@@ -19,7 +19,7 @@ class AuthenticationTest extends TestCase
     }
 
     // スターターキットの新規登録（POST /register）は消した（会社に入っていない社員ができてしまうため）。
-    // 画面（GET /register）はあるので、「その URL では POST を受け付けない（405）」になる
+    // 画面（GET /register）はあるが、POST は routes/web.php のいちばん下の受け皿に入って 404 になる
     public function test_starter_kit_registration_is_removed(): void
     {
         $this->post('/register', ['name' => 'a', 'email' => 'a@example.com', 'password' => 'password'])->assertNotFound();
@@ -49,6 +49,24 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertGuest();
+    }
+
+    // ログインしたら、セッション ID（ブラウザに渡す、入館証の番号のようなもの）が新しくなる。
+    // 同じ番号のままだと、ログイン前の番号を知っている他人が、その人になりすませてしまう
+    public function test_session_id_changes_on_login(): void
+    {
+        $user = User::factory()->active()->create();
+        $this->get('/login');
+        $before = session()->getId();
+
+        // クッキーで番号を渡す。渡さないと、テストではいつも新しい番号になり、確かめたことにならない
+        $this->withCookie(config()->string('session.cookie'), $before)->get('/login');
+        $this->assertSame($before, session()->getId());
+
+        $this->withCookie(config()->string('session.cookie'), $before)
+            ->post('/login', ['email' => $user->email, 'password' => 'password']);
+        $this->assertAuthenticatedAs($user);
+        $this->assertNotSame($before, session()->getId());
     }
 
     public function test_users_can_logout(): void
