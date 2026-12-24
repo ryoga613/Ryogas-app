@@ -143,7 +143,7 @@ class CreateCaseTest extends TestCase
             $response = $this->store(['assignee_ids' => [$this->sales->id, $id]]);
 
             $this->assertSame(['assignee_ids.1'], array_keys(session('errors')?->toArray() ?? []), $who);
-            $response->assertSessionHasErrors(['assignee_ids.1' => '担当者に選べない人が入っています。画面を開き直して、選び直してください。']);
+            $response->assertSessionHasErrors(['assignee_ids.1' => '選べなくなった人がいたので、担当者から外しました。確かめてから、もう一度登録してください。']);
         }
         $this->assertDatabaseCount('customer_cases', 0);
     }
@@ -179,11 +179,25 @@ class CreateCaseTest extends TestCase
         ];
     }
 
+    // DB は、大文字と小文字、全角と半角を同じとみなす。形のちがう id で、同じ人を2回入れられないようにする
     public function test_same_person_cannot_be_assigned_twice(): void
     {
-        // DB は大文字と小文字を同じとみなすので、変えて送っても止める
-        $this->store(['assignee_ids' => [$this->sales->id, strtoupper($this->sales->id)]])->assertSessionHasErrors('assignee_ids.1');
+        $id = $this->sales->id;
+
+        foreach (['同じ' => $id, '大文字' => strtoupper($id), '全角' => mb_convert_kana($id, 'A'), '文字でない' => []] as $case => $second) {
+            $this->store(['assignee_ids' => [$id, $second]])->assertRedirect();
+            $this->assertTrue(session('errors')?->has('assignee_ids.1') ?? false, $case);
+        }
         $this->assertDatabaseCount('customer_cases', 0);
+    }
+
+    // カンマだけなら、空と同じ。空の文字のまま DB に入れようとして、エラーにならないように
+    public function test_budget_with_only_commas_is_treated_as_empty(): void
+    {
+        foreach ([',', '， ，'] as $budget) {
+            $this->store(['budget' => $budget])->assertRedirect(route('dashboard', absolute: false))->assertSessionHasNoErrors();
+        }
+        $this->assertDatabaseCount('customer_wishes', 0);
     }
 
     // 「85,000」や全角の「８５，０００」と打っても、85000 として受けとる

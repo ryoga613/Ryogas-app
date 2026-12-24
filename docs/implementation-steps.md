@@ -74,7 +74,7 @@
 | app/Policies/ | `UserPolicy`、`CustomerCasePolicy`、`MessagePolicy`、`ApplicationPolicy`、`CostEstimatePolicy` |
 | app/Http/Middleware/ | `EnsureUserCanUseApp`、`EnsureDeveloper` |
 | app/Notifications/ | 6つのメール通知 |
-| config/status\_todos.php | 自動のやることの文言と初期の日数 |
+| config/status\_todos.php | 自動のやることの文言と期限の日数（全社共通） |
 | resources/js/pages/ | `auth/`、`home/`、`cases/`、`properties/`、`estimates/`、`applications/`、`settings/`、`developer/`、`apply/`、`errors/` |
 | resources/js/components/app/ | 画面で使い回す部品 |
 

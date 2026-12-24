@@ -19,8 +19,10 @@ class StoreCustomerCaseRequest extends FormRequest
         $budget = $this->input('budget');
 
         if (is_string($budget)) {
-            // mb_convert_kana の 'a'：全角の英数字と記号（「，」も）を半角にする
-            $this->merge(['budget' => str_replace(',', '', mb_convert_kana($budget, 'a'))]);
+            // mb_convert_kana の 'a'：全角の英数字と記号（「，」も）を半角にする。's'：全角の空白を半角にする
+            $budget = trim(str_replace(',', '', mb_convert_kana($budget, 'as')));
+            // カンマだけだったら空にする。空の文字を null にする Laravel の処理は、ここより先に終わっているので自分でする
+            $this->merge(['budget' => $budget === '' ? null : $budget]);
         }
     }
 
@@ -33,9 +35,10 @@ class StoreCustomerCaseRequest extends FormRequest
             'memo' => ['nullable', 'string', 'max:2000'],
 
             'assignee_ids' => ['required', 'array'],
-            // 同じ会社の、今使える人だけ。bail：1つでもダメなら、その人の残りのチェックはしない
+            // 同じ会社の、今使える人だけ。bail：1つでもダメなら、その人の残りのチェックはしない。
+            // 先に id の形（小文字の ULID）を確かめるのは、DB が大文字や全角の id も同じ人とみなし、distinct（重複のチェック）をすり抜けるため
             'assignee_ids.*' => [
-                'bail', 'string', 'distinct:ignore_case',
+                'bail', 'string', 'ulid', 'lowercase', 'distinct:strict',
                 Rule::exists('users', 'id')->where('company_id', $user->company_id)->where('status', UserStatus::Active->value),
             ],
             // in_array：上の担当者の中にいるか
@@ -74,7 +77,8 @@ class StoreCustomerCaseRequest extends FormRequest
     {
         return [
             'assignee_ids.required' => '担当者を1人以上選んでください。',
-            'assignee_ids.*.exists' => '担当者に選べない人が入っています。画面を開き直して、選び直してください。',
+            'assignee_ids.*.exists' => '選べなくなった人がいたので、担当者から外しました。確かめてから、もう一度登録してください。',
+            'budget.integer' => '予算は、85,000 のように数字だけで入れてください。',
             'primary_assignee_id.required' => '主担当を1人選んでください。',
             'primary_assignee_id.in_array' => '主担当は、担当者の中から選んでください。',
         ];

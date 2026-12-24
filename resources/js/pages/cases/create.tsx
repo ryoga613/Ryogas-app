@@ -22,7 +22,7 @@ const fieldNameOf = (errorKey: string) => errorKey.split('.')[0];
 
 export default function CreateCase({ members, canRemoveSelf }: { members: Member[]; canRemoveSelf: boolean }) {
     const { auth } = usePage<SharedData>().props;
-    const { data, setData, post, processing, errors, clearErrors } = useForm({
+    const { data, setData, post, transform, processing, errors, clearErrors } = useForm({
         nickname: '',
         referral_source: '',
         memo: '',
@@ -36,16 +36,20 @@ export default function CreateCase({ members, canRemoveSelf }: { members: Member
         must_haves: '',
     });
 
+    // 開いている間に停止された人は、エラーで戻ったときに members からいなくなる。
+    // 選んだままだと、画面に出ないので外せず、ずっと登録できない。そこで、今選べる人だけを使う
+    const assigneeIds = data.assignee_ids.filter((id) => members.some((member) => member.id === id));
+    // 主担当がいなくなったら（外した・停止された）、残った人の1人目を主担当にする。だれも残らなければ空
+    const primaryId = assigneeIds.includes(data.primary_assignee_id) ? data.primary_assignee_id : (assigneeIds[0] ?? '');
+
     const assigneeError = Object.entries(errors).find(([key]) => ['assignee_ids', 'primary_assignee_id'].includes(fieldNameOf(key)))?.[1];
 
     const toggleAssignee = (id: string, checked: boolean) => {
-        const ids = checked ? [...data.assignee_ids, id] : data.assignee_ids.filter((other) => other !== id);
-
         setData({
             ...data,
-            assignee_ids: ids,
-            // 主担当を外したら、残った人の1人目を主担当にする（だれも残らなければ空）
-            primary_assignee_id: ids.includes(data.primary_assignee_id) ? data.primary_assignee_id : (ids[0] ?? ''),
+            assignee_ids: checked ? [...assigneeIds, id] : assigneeIds.filter((other) => other !== id),
+            // 今画面に出ている主担当を覚える（1人足しただけで、主担当が変わらないように）
+            primary_assignee_id: primaryId,
         });
     };
 
@@ -53,6 +57,7 @@ export default function CreateCase({ members, canRemoveSelf }: { members: Member
         e.preventDefault();
         const form = e.currentTarget;
         clearErrors();
+        transform((values) => ({ ...values, assignee_ids: assigneeIds, primary_assignee_id: primaryId }));
         post(route('cases.store'), {
             // エラーの出た、いちばん上の欄にキーボードの位置を移す
             onError: (newErrors) => {
@@ -111,8 +116,8 @@ export default function CreateCase({ members, canRemoveSelf }: { members: Member
                         <legend className="mb-2 text-[15px] font-bold">担当者（1人以上、必須）</legend>
                         <ul className="bg-card divide-y rounded-md border">
                             {members.map((member) => {
-                                const isAssigned = data.assignee_ids.includes(member.id);
-                                const isLocked = member.id === auth.user.id && !canRemoveSelf;
+                                const isAssigned = assigneeIds.includes(member.id);
+                                const isLocked = isAssigned && member.id === auth.user.id && !canRemoveSelf;
 
                                 return (
                                     <li key={member.id} className="flex items-center">
@@ -125,7 +130,7 @@ export default function CreateCase({ members, canRemoveSelf }: { members: Member
                                                 onChange={(e) => toggleAssignee(member.id, e.target.checked)}
                                                 className="accent-primary focus-visible:ring-ring size-5 shrink-0 outline-hidden focus-visible:ring-[3px]"
                                             />
-                                            <span className="min-w-0 text-[15px] break-words">
+                                            <span className="min-w-0 text-[15px] break-all">
                                                 {member.name}
                                                 {member.id === auth.user.id && <span className="text-muted-foreground">（自分）</span>}
                                             </span>
@@ -136,7 +141,7 @@ export default function CreateCase({ members, canRemoveSelf }: { members: Member
                                                     type="radio"
                                                     name="primary_assignee_id"
                                                     aria-label={`${member.name}を主担当にする`}
-                                                    checked={data.primary_assignee_id === member.id}
+                                                    checked={primaryId === member.id}
                                                     onChange={() => setData('primary_assignee_id', member.id)}
                                                     className="accent-primary focus-visible:ring-ring size-5 outline-hidden focus-visible:ring-[3px]"
                                                 />
