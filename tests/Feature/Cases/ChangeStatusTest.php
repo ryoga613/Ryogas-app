@@ -154,6 +154,43 @@ class ChangeStatusTest extends TestCase
         $this->assertSame(1, DB::table('audit_logs')->where('action', 'case.status_changed')->count());
     }
 
+    // 日付を入れて2回続けて押しても、2回目は何も変えず、「内見日を保存しました。」も出さない
+    public function test_sending_twice_with_a_date_changes_only_once(): void
+    {
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20']);
+        $this->flushSession();
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20'])->assertInertiaFlashMissing('success');
+
+        $this->assertDatabaseCount('case_status_histories', 1);
+        $this->assertDatabaseCount('audit_logs', 1);
+        $this->assertSame(['内見の感想を聞く 2027-12-21'], $this->todos());
+    }
+
+    // ほかの人が先に「内見」にしていても、入れた内見日は捨てない。ステータスは変わらないので、履歴は増えない
+    public function test_date_is_saved_even_if_the_case_is_already_in_viewing(): void
+    {
+        $this->putStatus(['to' => 'viewing']);
+        $this->flushSession();
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20'])
+            ->assertInertiaFlash('success', '内見日を保存しました。');
+
+        $this->assertSame('2027-12-20', $this->case->refresh()->viewing_date?->toDateString());
+        $this->assertDatabaseCount('case_status_histories', 1);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'case.updated', 'subject_id' => $this->case->id]);
+        $this->assertSame(['内見の日程を決める 2027-12-11', '内見の感想を聞く 2027-12-21'], $this->todos());
+    }
+
+    // ほかの人が先に内見日を入れていたら、空のまま「内見」を押しても、その日付を消さない
+    public function test_empty_date_does_not_clear_the_date_someone_already_set(): void
+    {
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20']);
+        $this->flushSession();
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => ''])->assertInertiaFlashMissing('success');
+
+        $this->assertSame('2027-12-20', $this->case->refresh()->viewing_date?->toDateString());
+        $this->assertSame(['内見の感想を聞く 2027-12-21'], $this->todos());
+    }
+
     // 2人が同時に押したとき。あとの人が持っている案件は、前の人が変える前に読んだもの（物件提案のまま）なので、
     // それを信じずに、DB の今の状態を読み直して「もう変わっている」と気づけるか
     public function test_status_is_read_again_before_changing(): void
@@ -366,6 +403,65 @@ class ChangeStatusTest extends TestCase
 
         $this->assertNull($this->case->refresh()->viewing_date);
         $this->assertDatabaseCount('todos', 0);
+    }
+
+    // 内見が流れて、日付を空にして「内見」に進めたら、前の日付の「感想を聞く」は残さない
+    public function test_open_followup_is_removed_when_moving_to_viewing_without_a_date(): void
+    {
+        $this->putViewingDate('2027-12-20');
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '']);
+
+        $this->assertSame(['内見の日程を決める 2027-12-11'], $this->todos());
+    }
+
+    // 「内見」の案件で日付だけを空にしたら、感想の代わりに「日程を決める」を入れる（やることが0件になって忘れないように）
+    public function test_clearing_the_date_in_viewing_asks_to_schedule_again(): void
+    {
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20']);
+        $this->putViewingDate('');
+
+        $this->assertSame(['内見の日程を決める 2027-12-11'], $this->todos());
+    }
+
+    // 「日程を決める」がまだ残っていれば、2件にしない
+    public function test_clearing_the_date_does_not_duplicate_the_schedule_todo(): void
+    {
+        $this->putStatus(['to' => 'viewing']);
+        $this->putViewingDate('2027-12-20');
+        $this->travelTo('2027-12-15 10:00');
+        $this->putViewingDate('');
+
+        $this->assertSame(['内見の日程を決める 2027-12-11'], $this->todos());
+    }
+
+    // 「内見」でない案件なら、「感想を聞く」を消すだけ
+    public function test_clearing_the_date_outside_viewing_only_removes_the_followup(): void
+    {
+        $this->putViewingDate('2027-12-20');
+        $this->putViewingDate('');
+
+        $this->assertSame([], $this->todos());
+    }
+
+    // 消すのは、この案件の、終わっていない「感想を聞く」だけ
+    public function test_clearing_the_date_keeps_finished_and_other_todos(): void
+    {
+        $other = CustomerCase::factory()->assignedTo($this->sales)->create();
+        Todo::factory()->auto(TodoKey::ViewingFollowup)->due('2027-12-15')->create(['customer_case_id' => $other->id]);
+        Todo::factory()->auto(TodoKey::Proposal)->due('2027-12-12')->create(['customer_case_id' => $this->case->id]);
+        $this->putViewingDate('2027-12-20');
+        $this->case->todos()->where('auto_key', TodoKey::ViewingFollowup)->sole()->update(['completed_at' => now()]);
+        $this->putViewingDate('2027-12-25');
+
+        $this->putViewingDate('');
+
+        $this->assertDatabaseCount('todos', 3);
+        $this->assertSame(1, $other->todos()->count());
+        $this->assertSame(
+            [TodoKey::Proposal, TodoKey::ViewingFollowup],
+            $this->case->todos()->orderBy('id')->get()->pluck('auto_key')->all(),
+        );
+        $this->assertNotNull($this->case->todos()->where('auto_key', TodoKey::ViewingFollowup)->sole()->completed_at);
     }
 
     /** @param  array<string, mixed>  $input */

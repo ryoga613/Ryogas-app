@@ -21,20 +21,25 @@ class CaseStatusController extends Controller
         CustomerCase $case,
         #[CurrentUser] User $user,
         ChangeCaseStatus $changeStatus,
+        SetViewingDate $setViewingDate,
     ): RedirectResponse {
         $to = CaseStatus::from($request->validated('to'));
+        $viewingDate = $request->viewingDate();
 
         $changed = $changeStatus->handle(
             $case,
             $to,
             $user,
             note: $request->validated('note'),
-            viewingDate: $request->viewingDate(),
+            viewingDate: $viewingDate,
         );
 
-        // もうそのステータスだったとき（2回押したなど）は、何も変えていないので知らせない
+        // もうそのステータスだったとき（2回押したなど）は、何も変えていないので知らせない。
+        // ただし、ほかの人が先に「内見」にしていたときも、入れてもらった内見日は捨てずに保存する
         if ($changed) {
             Inertia::flash('success', "ステータスを「{$to->label()}」に変えました。");
+        } elseif ($viewingDate !== null && $setViewingDate->handle($case, $user, $viewingDate)) {
+            Inertia::flash('success', '内見日を保存しました。');
         }
 
         return back();

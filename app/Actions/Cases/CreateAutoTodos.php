@@ -49,6 +49,12 @@ final class CreateAutoTodos
         $open->update(['due_date' => $this->dueDate($case, $this->rule('viewing_followup'))]);
     }
 
+    /** 内見日が空になったときに、終わっていない「内見の感想を聞く」を消す（なくなった内見の感想は聞けないため） */
+    public function removeViewingFollowup(CustomerCase $case): void
+    {
+        $case->openTodos()->where('auto_key', TodoKey::ViewingFollowup)->delete();
+    }
+
     /** @return array{auto_key: string, titles: list<string>, days: int, unit: string, from: string} */
     private function rule(string $key): array
     {

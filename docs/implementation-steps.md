@@ -455,11 +455,12 @@ class RegisterCompanyTest extends TestCase
 
 - Consumes: `CreateAutoTodos`
 - Produces:
-  - `ChangeCaseStatus::handle(CustomerCase $case, CaseStatus $to, ?User $by, ?string $note = null, ?string $todoKey = null, ?CarbonImmutable $viewingDate = null): bool`：変えたら true、今と同じなら何もせず false。履歴を1行、last\_action\_at 今、Audit `case.status_changed`。自動のやることは `$todoKey` があればそのキー、なければ to に合わせて：hearing→hearing、proposal→proposal、viewing→（内見日があれば viewing\_followup、なければ viewing\_schedule）、screening→screening、contract→contract、moved\_in→moved\_in、applying→なし。viewing のとき `$viewingDate` を viewing\_date に入れる（空なら、前の内見日も空にする。画面では、今の内見日が今日以降なら、最初から入れておく）。Task 28・31 も使う。同時に押されたとき、申込みなど案件にひもづく行を先に足すと、お互いを待ち合って片方がエラーになる（デッドロック）。使う側は、同じトランザクションの最初に案件を `lockForUpdate()` する
-  - `SetViewingDate::handle(CustomerCase $case, User $by, ?CarbonImmutable $date): void`：内見日を変え、新しい日付が入ったら `viewingFollowup()`（下）を呼ぶ（同じ日付なら何もしない）。Audit `case.updated` と `touchLastAction()`
+  - `ChangeCaseStatus::handle(CustomerCase $case, CaseStatus $to, ?User $by, ?string $note = null, ?string $todoKey = null, ?CarbonImmutable $viewingDate = null): bool`：変えたら true、今と同じなら何もせず false。履歴を1行、last\_action\_at 今、Audit `case.status_changed`。自動のやることは `$todoKey` があればそのキー、なければ to に合わせて：hearing→hearing、proposal→proposal、viewing→（内見日があれば viewing\_followup、なければ viewing\_schedule）、screening→screening、contract→contract、moved\_in→moved\_in、applying→なし。viewing のとき `$viewingDate` を viewing\_date に入れる（空なら、前の内見日も空にし、`removeViewingFollowup()` を呼ぶ。画面では、今の内見日が今日以降なら、最初から入れておく）。Task 28・31 も使う。同時に押されたとき、申込みなど案件にひもづく行を先に足すと、お互いを待ち合って片方がエラーになる（デッドロック）。使う側は、同じトランザクションの最初に案件を `lockForUpdate()` する
+  - `SetViewingDate::handle(CustomerCase $case, User $by, ?CarbonImmutable $date): bool`：内見日を変えたら true、同じ日付なら何もせず false。新しい日付が入ったら `viewingFollowup()`（下）を呼ぶ。空になったら `removeViewingFollowup()`（下）を呼び、「内見」の案件で終わっていない viewing\_schedule がなければ1件作る。Audit `case.updated` と `touchLastAction()`
   - `CreateAutoTodos::viewingFollowup(CustomerCase $case): void`：終わっていない viewing\_followup があれば期限を動かし、なければ作る（内見が延びたり、内見日を先に入れてから「内見」に進めたりしても2件にならないように）。上の2つが使う
+  - `CreateAutoTodos::removeViewingFollowup(CustomerCase $case): void`：内見日が空になったとき、終わっていない viewing\_followup を消す。上の2つが使う
   - `CustomerCasePolicy::update(User $user, CustomerCase $case): Response`：管理者か担当者。担当でない営業は 403、ほかの会社は 404（このルートで要るので、Task 15 から先に持ってきた）
-- ルート：`PUT /cases/{case}/status`（to は manualTargets だけ、note、viewing\_date）、`PUT /cases/{case}/viewing-date`
+- ルート：`PUT /cases/{case}/status`（to は manualTargets だけ、note、viewing\_date。もう「内見」だったときは、内見日があれば `SetViewingDate` で保存する）、`PUT /cases/{case}/viewing-date`
 
 * [x] **Step 1:** テスト：
   - proposal → viewing（内見日なし）で「内見の日程を決める」、内見日 12/20 ありなら「内見の感想を聞く」期限 12/21
@@ -467,6 +468,8 @@ class RegisterCompanyTest extends TestCase
   - 画面のルートで `to=screening`・`to=applying` はエラー（もとの画面に戻る）
   - 前の段階（screening → proposal）にも `$todoKey` 付きで戻せ、note が履歴に残る
   - 内見日を入れ直すと、終わっていない感想のやることの期限が動く（終わっていれば、もう1件できる）。同じ日付なら何もしない
+  - もう「内見」の案件に内見日つきで送ると、内見日だけが保存される。空で送っても、入っている内見日は消えない
+  - 内見日を空にすると、終わっていない「内見の感想を聞く」が消える
 * [x] **Step 2:** FAIL → 作る（`DB::transaction` の中で `lockForUpdate()` して読み直す）→ PASS → コミット「ステータスと内見日」
 
 ### Task 14: 基本情報・希望条件・担当者を直す

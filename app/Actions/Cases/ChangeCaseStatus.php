@@ -51,6 +51,9 @@ final class ChangeCaseStatus
             $locked->statusHistories()->create([
                 'from_status' => $from, 'to_status' => $to, 'changed_by' => $by?->id, 'note' => $note,
             ]);
+            if ($to === CaseStatus::Viewing && $viewingDate === null) {
+                $this->createAutoTodos->removeViewingFollowup($locked);
+            }
             $this->addNextTodo($locked, $todoKey ?? $this->todoKeyFor($locked));
             Audit::record('case.status_changed', $locked, $by);
 
