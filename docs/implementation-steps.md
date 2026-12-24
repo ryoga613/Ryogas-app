@@ -455,8 +455,8 @@ class RegisterCompanyTest extends TestCase
 
 - Consumes: `CreateAutoTodos`
 - Produces:
-  - `ChangeCaseStatus::handle(CustomerCase $case, CaseStatus $to, ?User $by, ?string $note = null, ?string $todoKey = null, ?CarbonImmutable $viewingDate = null): bool`：変えたら true、今と同じなら何もせず false。履歴を1行、last\_action\_at 今、Audit `case.status_changed`。自動のやることは `$todoKey` があればそのキー、なければ to に合わせて：hearing→hearing、proposal→proposal、viewing→（内見日があれば viewing\_followup、なければ viewing\_schedule）、screening→screening、contract→contract、moved\_in→moved\_in、applying→なし。viewing のとき `$viewingDate` を viewing\_date に入れる（空なら、前の内見日も空にする。画面では、今の内見日を最初から入れておく）。Task 29・32 も使う
-  - `SetViewingDate::handle(CustomerCase $case, User $by, ?CarbonImmutable $date): void`：内見日を変え、新しい日付が入ったら viewing\_followup を1件作る（同じ日付なら何もしない）。Audit `case.updated` と `touchLastAction()`
+  - `ChangeCaseStatus::handle(CustomerCase $case, CaseStatus $to, ?User $by, ?string $note = null, ?string $todoKey = null, ?CarbonImmutable $viewingDate = null): bool`：変えたら true、今と同じなら何もせず false。履歴を1行、last\_action\_at 今、Audit `case.status_changed`。自動のやることは `$todoKey` があればそのキー、なければ to に合わせて：hearing→hearing、proposal→proposal、viewing→（内見日があれば viewing\_followup、なければ viewing\_schedule）、screening→screening、contract→contract、moved\_in→moved\_in、applying→なし。viewing のとき `$viewingDate` を viewing\_date に入れる（空なら、前の内見日も空にする。画面では、今の内見日が今日以降なら、最初から入れておく）。Task 28・31 も使う。同時に押されたとき、申込みなど案件にひもづく行を先に足すと、お互いを待ち合って片方がエラーになる（デッドロック）。使う側は、同じトランザクションの最初に案件を `lockForUpdate()` する
+  - `SetViewingDate::handle(CustomerCase $case, User $by, ?CarbonImmutable $date): void`：内見日を変え、新しい日付が入ったら `viewingFollowup()`（下）を呼ぶ（同じ日付なら何もしない）。Audit `case.updated` と `touchLastAction()`
   - `CreateAutoTodos::viewingFollowup(CustomerCase $case): void`：終わっていない viewing\_followup があれば期限を動かし、なければ作る（内見が延びたり、内見日を先に入れてから「内見」に進めたりしても2件にならないように）。上の2つが使う
   - `CustomerCasePolicy::update(User $user, CustomerCase $case): Response`：管理者か担当者。担当でない営業は 403、ほかの会社は 404（このルートで要るので、Task 15 から先に持ってきた）
 - ルート：`PUT /cases/{case}/status`（to は manualTargets だけ、note、viewing\_date）、`PUT /cases/{case}/viewing-date`
@@ -703,7 +703,7 @@ class InitialCostCalculatorTest extends TestCase
 
 **Interfaces:**
 
-- Consumes: `ChangeCaseStatus`、`CreateAutoTodos`
+- Consumes: `ChangeCaseStatus`、`CreateAutoTodos`（`StartApplication`・`MarkApplicationSent` は、最初に案件を `lockForUpdate()` する。理由は Task 13）
 - Produces:
   - `StartApplication::handle(CustomerCase $case, Property $property, User $by): Application`：物件に管理会社がなければ `ValidationException`（property\_id「物件に管理会社を登録してください」）。method は管理会社の apply\_method を写す。status preparing。email・fax なら `IssueFormLink` も呼ぶ。案件を applying に（`ChangeCaseStatus`、applying では自動のやることを作らない）。自動のやること `apply_form_email_fax` か `apply_form_web`。Audit `application.created`
   - `IssueFormLink::handle(Application $app, User $by): string`：`canIssueLink()` でなければ 422。form\_token を作り直し、form\_expires\_at、status awaiting\_form（answers は残す）、URL `route('apply.show', $token)` を返す
@@ -761,7 +761,7 @@ class InitialCostCalculatorTest extends TestCase
 
 **Interfaces:**
 
-- Consumes: `ChangeCaseStatus`
+- Consumes: `ChangeCaseStatus`（最初に案件を `lockForUpdate()` する。理由は Task 13）。先に手で物件提案に戻されていると false が返り、やること「別の物件を提案する」が入らないので、そのときは `CreateAutoTodos::handle($case, 'rejected')` を呼ぶ
 - Produces: `RecordScreeningResult::handle(Application $app, bool $approved, User $by, ?string $note = null): void`（sent のときだけ。ほかは 422）
 - ルート：`POST /applications/{application}/result`（approved: bool、note）
 
@@ -770,7 +770,7 @@ class InitialCostCalculatorTest extends TestCase
 | 審査OK | approved・result\_at | contract（やること `contract` の2件） | app・in・management\_company・is\_auto・「審査OKでした」 |
 | 審査NG | rejected・result\_at | proposal（`$todoKey = 'rejected'`、note「審査NG」） | 同じ形で「審査NGでした」 |
 
-- [ ] **Step 1:** 上の2行をテストにする。sent でない申込みは 422。2回押しても1回分
+- [ ] **Step 1:** 上の2行をテストにする。sent でない申込みは 422。2回押しても1回分。先に手で物件提案に戻した案件の審査NGでも「別の物件を提案する」が入る
 - [ ] **Step 2:** FAIL → 作る → PASS。案件詳細の申込み欄を 03 の 8章「申込みの欄の中身」のとおりにつなぐ（「代わりに入力する」はフォームの URL を新しいタブで開く）→ コミット「審査結果と申込み欄」
 
 ### Task 32: 申込みのメール通知

@@ -3,11 +3,14 @@
 namespace Tests\Feature\Cases;
 
 use App\Actions\Cases\ChangeCaseStatus;
+use App\Actions\Cases\SetViewingDate;
 use App\Enums\CaseStatus;
 use App\Enums\TodoKey;
 use App\Models\CustomerCase;
 use App\Models\Todo;
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -133,7 +136,7 @@ class ChangeStatusTest extends TestCase
     {
         $this->case->update(['viewing_date' => '2027-12-05']);
 
-        $this->putStatus(['to' => 'hearing', 'viewing_date' => '2027-12-20'])->assertSessionHasNoErrors();
+        $this->putStatus(['to' => 'hearing', 'viewing_date' => 'x'])->assertSessionHasNoErrors();
 
         $this->assertSame('2027-12-05', $this->case->refresh()->viewing_date?->toDateString());
     }
@@ -165,6 +168,24 @@ class ChangeStatusTest extends TestCase
         $this->assertDatabaseCount('todos', 1);
     }
 
+    // 上のテストは順番に動かすので、ロック（for update）を書き忘れても通ってしまう。
+    // 本当に同時に来たときに待たせられるよう、案件をロックして読んでいることを SQL で確かめる
+    public function test_case_is_locked_while_changing(): void
+    {
+        $locks = 0;
+        DB::listen(function (QueryExecuted $query) use (&$locks): void {
+            if (str_contains($query->sql, 'from `customer_cases`') && str_ends_with($query->sql, 'for update')) {
+                $locks++;
+            }
+        });
+
+        app(ChangeCaseStatus::class)->handle($this->case, CaseStatus::Viewing, $this->sales);
+        $this->assertSame(1, $locks);
+
+        app(SetViewingDate::class)->handle($this->case, $this->sales, CarbonImmutable::parse('2027-12-20'));
+        $this->assertSame(2, $locks);
+    }
+
     /** @param  list<string>  $todos */
     #[DataProvider('todosByStatus')]
     public function test_next_todo_depends_on_status(CaseStatus $from, CaseStatus $to, array $todos): void
@@ -182,7 +203,7 @@ class ChangeStatusTest extends TestCase
         return [
             '条件ヒアリングに戻す' => [CaseStatus::Proposal, CaseStatus::Hearing, ['希望条件を聞く 2027-12-11']],
             '物件提案' => [CaseStatus::Hearing, CaseStatus::Proposal, ['物件を提案して初期費用の概算を送る 2027-12-12']],
-            // 申込みのやることは、申込みを作る処理（Task 29）が入れる
+            // 申込みのやることは、申込みを作る処理（Task 28）が入れる
             '申込み' => [CaseStatus::Viewing, CaseStatus::Applying, []],
             '審査' => [CaseStatus::Applying, CaseStatus::Screening, ['審査結果を確認する 2027-12-13']],
             '契約' => [CaseStatus::Screening, CaseStatus::Contract, ['初期費用を確定して送る 2027-12-11', '重要事項説明の日程を決める 2027-12-11']],
@@ -190,7 +211,7 @@ class ChangeStatusTest extends TestCase
         ];
     }
 
-    // 審査に落ちて物件提案に戻すとき（Task 32）は、いつもの「物件を提案して…」ではなく、別のやることを入れる
+    // 審査に落ちて物件提案に戻すとき（Task 31）は、いつもの「物件を提案して…」ではなく、別のやることを入れる
     public function test_going_back_with_another_todo_and_note(): void
     {
         $this->case->update(['status' => CaseStatus::Screening]);
@@ -265,6 +286,36 @@ class ChangeStatusTest extends TestCase
         $this->assertDatabaseCount('audit_logs', 1);
     }
 
+    // ほかの人が先に同じ日付を入れていたら、読み直して気づき、何もしない
+    public function test_viewing_date_is_read_again_before_changing(): void
+    {
+        $readBefore = CustomerCase::query()->findOrFail($this->case->id);
+        $action = app(SetViewingDate::class);
+
+        $action->handle($this->case, $this->sales, CarbonImmutable::parse('2027-12-20'));
+        $action->handle($readBefore, $this->sales, CarbonImmutable::parse('2027-12-20'));
+
+        $this->assertDatabaseCount('audit_logs', 1);
+    }
+
+    // 途中で失敗したら、内見日も元のまま
+    public function test_viewing_date_is_not_saved_if_something_fails_on_the_way(): void
+    {
+        config(['status_todos.viewing_followup' => null]);
+
+        $this->putViewingDate('2027-12-20')->assertServerError();
+
+        $this->assertNothingChanged();
+    }
+
+    public function test_first_and_last_allowed_viewing_dates(): void
+    {
+        foreach (['2000-01-01', '2099-12-31'] as $date) {
+            $this->putViewingDate($date)->assertSessionHasNoErrors();
+            $this->assertSame($date, $this->case->refresh()->viewing_date?->toDateString());
+        }
+    }
+
     // 内見が延びたら、「感想を聞く」を2件にせず、期限を動かす
     public function test_changing_viewing_date_moves_the_open_followup(): void
     {
@@ -335,9 +386,9 @@ class ChangeStatusTest extends TestCase
             'ない日' => [['viewing_date' => '2027-02-30']],
             '形がちがう' => [['viewing_date' => '2027/12/20']],
             '文字でない' => [['viewing_date' => ['2027-12-20']]],
-            // 年の打ちまちがい。9999-12-31 の翌日は DB に入らない日付になる
-            '年が大きすぎる' => [['viewing_date' => '9999-12-31']],
-            '年が小さすぎる' => [['viewing_date' => '0027-12-20']],
+            // 年の打ちまちがい（9999-12-31 だと、その翌日が DB に入らない日付になる）
+            '2100年から先' => [['viewing_date' => '2100-01-01']],
+            '1999年より前' => [['viewing_date' => '1999-12-31']],
         ];
     }
 
