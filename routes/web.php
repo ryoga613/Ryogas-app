@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CaseStatusController;
 use App\Http\Controllers\CustomerCaseController;
 use App\Http\Controllers\Developer\BlockedEmailController;
 use App\Http\Controllers\Developer\CompanyController;
@@ -29,6 +30,10 @@ Route::middleware(['auth', 'verified', 'can-use-app', 'company-member'])->group(
     // 案件（お客さん）。登録は、会社の人ならだれでもできる
     Route::get('cases/create', [CustomerCaseController::class, 'create'])->name('cases.create');
     Route::post('cases', [CustomerCaseController::class, 'store'])->name('cases.store');
+
+    // 案件を変える。だれが変えてよいか（管理者と担当者）は、can で app/Policies/CustomerCasePolicy.php に聞く
+    Route::put('cases/{case}/status', [CaseStatusController::class, 'update'])->can('update', 'case')->name('cases.status');
+    Route::put('cases/{case}/viewing-date', [CaseStatusController::class, 'updateViewingDate'])->can('update', 'case')->name('cases.viewing-date');
 
     // 会社の設定（管理者だけ）。だれが何をしてよいかは、can で app/Policies/UserPolicy.php に聞く
     Route::get('settings/members', [MemberController::class, 'index'])->can('viewAny', User::class)->name('settings.members');

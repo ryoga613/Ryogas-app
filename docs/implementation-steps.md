@@ -449,23 +449,25 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 13: ステータスと内見日を変える
 
-**Files:** `app/Actions/Cases/{ChangeCaseStatus,SetViewingDate}.php`、`app/Http/Controllers/CaseStatusController.php`、Test: `tests/Feature/Cases/ChangeStatusTest.php`
+**Files:** `app/Actions/Cases/{ChangeCaseStatus,SetViewingDate}.php`、`app/Policies/CustomerCasePolicy.php`（`update` だけ）、`app/Http/Controllers/CaseStatusController.php`、FormRequest 2つ、Test: `tests/Feature/Cases/ChangeStatusTest.php`
 
 **Interfaces:**
 
 - Consumes: `CreateAutoTodos`
 - Produces:
-  - `ChangeCaseStatus::handle(CustomerCase $case, CaseStatus $to, ?User $by, ?string $note = null, ?string $todoKey = null, ?CarbonImmutable $viewingDate = null): bool`：変えたら true、今と同じなら何もせず false。履歴を1行、last\_action\_at 今、Audit `case.status_changed`。自動のやることは `$todoKey` があればそのキー、なければ to に合わせて：hearing→hearing、proposal→proposal、viewing→（内見日があれば viewing\_followup、なければ viewing\_schedule）、screening→screening、contract→contract、moved\_in→moved\_in、applying→なし。viewing のとき `$viewingDate` を viewing\_date に入れる。Task 29・32 も使う
-  - `SetViewingDate::handle(CustomerCase $case, User $by, ?CarbonImmutable $date): void`：内見日を変え、新しい日付が入ったら viewing\_followup を1件作る（同じ日付なら何もしない）
+  - `ChangeCaseStatus::handle(CustomerCase $case, CaseStatus $to, ?User $by, ?string $note = null, ?string $todoKey = null, ?CarbonImmutable $viewingDate = null): bool`：変えたら true、今と同じなら何もせず false。履歴を1行、last\_action\_at 今、Audit `case.status_changed`。自動のやることは `$todoKey` があればそのキー、なければ to に合わせて：hearing→hearing、proposal→proposal、viewing→（内見日があれば viewing\_followup、なければ viewing\_schedule）、screening→screening、contract→contract、moved\_in→moved\_in、applying→なし。viewing のとき `$viewingDate` を viewing\_date に入れる（空なら、前の内見日も空にする。画面では、今の内見日を最初から入れておく）。Task 29・32 も使う
+  - `SetViewingDate::handle(CustomerCase $case, User $by, ?CarbonImmutable $date): void`：内見日を変え、新しい日付が入ったら viewing\_followup を1件作る（同じ日付なら何もしない）。Audit `case.updated` と `touchLastAction()`
+  - `CreateAutoTodos::viewingFollowup(CustomerCase $case): void`：終わっていない viewing\_followup があれば期限を動かし、なければ作る（内見が延びたり、内見日を先に入れてから「内見」に進めたりしても2件にならないように）。上の2つが使う
+  - `CustomerCasePolicy::update(User $user, CustomerCase $case): Response`：管理者か担当者。担当でない営業は 403、ほかの会社は 404（このルートで要るので、Task 15 から先に持ってきた）
 - ルート：`PUT /cases/{case}/status`（to は manualTargets だけ、note、viewing\_date）、`PUT /cases/{case}/viewing-date`
 
-* [ ] **Step 1:** テスト：
+* [x] **Step 1:** テスト：
   - proposal → viewing（内見日なし）で「内見の日程を決める」、内見日 12/20 ありなら「内見の感想を聞く」期限 12/21
   - 今と同じステータスでは false で、履歴もやることも増えない（2回続けて送っても1件）
-  - 画面のルートで `to=screening`・`to=applying` は 422
+  - 画面のルートで `to=screening`・`to=applying` はエラー（もとの画面に戻る）
   - 前の段階（screening → proposal）にも `$todoKey` 付きで戻せ、note が履歴に残る
-  - 内見日を入れ直すと感想のやることがもう1件、同じ日付なら増えない
-* [ ] **Step 2:** FAIL → 作る（`DB::transaction` の中で `lockForUpdate()` して読み直す）→ PASS → コミット「ステータスと内見日」
+  - 内見日を入れ直すと、終わっていない感想のやることの期限が動く（終わっていれば、もう1件できる）。同じ日付なら何もしない
+* [x] **Step 2:** FAIL → 作る（`DB::transaction` の中で `lockForUpdate()` して読み直す）→ PASS → コミット「ステータスと内見日」
 
 ### Task 14: 基本情報・希望条件・担当者を直す
 
@@ -485,7 +487,7 @@ class RegisterCompanyTest extends TestCase
 
 **Interfaces:**
 
-- Produces: `CustomerCasePolicy::view/update/delete(User $u, CustomerCase $c): bool`（admin か担当者）。案件にぶら下がる操作（やること・連絡・見積もり・申込み）はすべて案件の `update` で確かめる。`DeleteCustomerCase::handle(CustomerCase $case, User $by): void`（deleted\_by と SoftDelete、Audit `case.deleted`）。コマンド `cases:purge`（30日を過ぎたものを forceDelete、1件ごとに Audit `case.purged`（user null））、`cases:restore {id}`
+- Produces: `CustomerCasePolicy::view/delete(User $u, CustomerCase $c): Response`（admin か担当者。`update` は Task 13 で作った）。案件にぶら下がる操作（やること・連絡・見積もり・申込み）はすべて案件の `update` で確かめる。`DeleteCustomerCase::handle(CustomerCase $case, User $by): void`（deleted\_by と SoftDelete、Audit `case.deleted`）。コマンド `cases:purge`（30日を過ぎたものを forceDelete、1件ごとに Audit `case.purged`（user null））、`cases:restore {id}`
 - ルート：`DELETE /cases/{case}`。スケジュール：`cases:purge` を毎日 3:00
 
 * [ ] **Step 1:** テスト：担当でない営業は 403、管理者は開ける、ほかの会社は 404。削除すると一覧から消え、URL で開くと 404。31日前に削除したものは purge で消え、やること・申込みも消え、audit\_logs は残る。29日前のものは残る。restore で戻る

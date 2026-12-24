@@ -2,6 +2,7 @@
 
 namespace App\Actions\Cases;
 
+use App\Enums\TodoKey;
 use App\Enums\TodoSource;
 use App\Models\CustomerCase;
 use App\Models\Todo;
@@ -20,9 +21,7 @@ final class CreateAutoTodos
      */
     public function handle(CustomerCase $case, string $key): Collection
     {
-        // config()->array()：設定が配列でなければ（キーの打ちまちがいなど）エラーにする
-        /** @var array{auto_key: string, titles: list<string>, days: int, unit: string, from: string} $rule */
-        $rule = config()->array("status_todos.{$key}");
+        $rule = $this->rule($key);
         $dueDate = $this->dueDate($case, $rule);
 
         return collect($rule['titles'])->map(fn (string $title): Todo => $case->todos()->create([
@@ -31,6 +30,33 @@ final class CreateAutoTodos
             'source' => $key === 'form_submitted' ? TodoSource::Form : TodoSource::Auto,
             'auto_key' => $rule['auto_key'],
         ]));
+    }
+
+    /**
+     * 内見日が入ったときの「内見の感想を聞く」。まだ終わっていないものがあれば、増やさずに期限だけ動かす。
+     * 1件ずつ足すと、内見が延びるたびに、前の日付のやることが残ってしまうため
+     */
+    public function viewingFollowup(CustomerCase $case): void
+    {
+        $open = $case->openTodos()->where('auto_key', TodoKey::ViewingFollowup)->latest('id')->first();
+
+        if ($open === null) {
+            $this->handle($case, 'viewing_followup');
+
+            return;
+        }
+
+        $open->update(['due_date' => $this->dueDate($case, $this->rule('viewing_followup'))]);
+    }
+
+    /** @return array{auto_key: string, titles: list<string>, days: int, unit: string, from: string} */
+    private function rule(string $key): array
+    {
+        // config()->array()：設定が配列でなければ（キーの打ちまちがいなど）エラーにする
+        /** @var array{auto_key: string, titles: list<string>, days: int, unit: string, from: string} $rule */
+        $rule = config()->array("status_todos.{$key}");
+
+        return $rule;
     }
 
     /** @param  array{days: int, unit: string, from: string, ...}  $rule */
