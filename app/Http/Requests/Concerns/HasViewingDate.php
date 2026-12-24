@@ -10,7 +10,12 @@ trait HasViewingDate
     // チェックを通った内見日。空なら null
     public function viewingDate(): ?CarbonImmutable
     {
-        $date = $this->validated('viewing_date');
+        return $this->validatedDate('viewing_date');
+    }
+
+    protected function validatedDate(string $key): ?CarbonImmutable
+    {
+        $date = $this->validated($key);
 
         return $date === null ? null : CarbonImmutable::parse($date);
     }

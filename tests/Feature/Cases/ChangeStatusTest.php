@@ -6,6 +6,7 @@ use App\Actions\Cases\ChangeCaseStatus;
 use App\Actions\Cases\SetViewingDate;
 use App\Enums\CaseStatus;
 use App\Enums\TodoKey;
+use App\Exceptions\ViewingDateChangedException;
 use App\Models\CustomerCase;
 use App\Models\Todo;
 use App\Models\User;
@@ -131,6 +132,14 @@ class ChangeStatusTest extends TestCase
         $this->assertSame(['内見の日程を決める 2027-12-11'], $this->todos());
     }
 
+    // 項目がないのを「空」と受けとると、内見日を消したり、ほかの人が変えたことに気づけなかったりするので、受けつけない
+    public function test_both_dates_are_required_when_moving_to_viewing(): void
+    {
+        $this->actingAs($this->sales)->put("/cases/{$this->case->id}/status", ['to' => 'viewing'])
+            ->assertRedirect()->assertSessionHasErrors(['viewing_date', 'viewing_date_seen']);
+        $this->assertNothingChanged();
+    }
+
     // 内見のほかに進めるときは、内見日が送られてきても使わない
     public function test_viewing_date_is_kept_when_moving_to_other_statuses(): void
     {
@@ -139,6 +148,31 @@ class ChangeStatusTest extends TestCase
         $this->putStatus(['to' => 'hearing', 'viewing_date' => 'x'])->assertSessionHasNoErrors();
 
         $this->assertSame('2027-12-05', $this->case->refresh()->viewing_date?->toDateString());
+    }
+
+    // もう「内見」の案件に、空のまま「内見」を送っても、入っている内見日は消さない
+    // （過ぎた内見日は欄に最初から入らないので、消すつもりがなくても空で届くため。消すのは鉛筆から）
+    public function test_sending_viewing_again_with_an_empty_date_keeps_the_date(): void
+    {
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-12']);
+        $this->travelTo('2027-12-14 10:00');
+        $this->flushSession();
+
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => ''])->assertInertiaFlashMissing('success');
+
+        $this->assertSame('2027-12-12', $this->case->refresh()->viewing_date?->toDateString());
+        $this->assertSame(['内見の感想を聞く 2027-12-13'], $this->todos());
+    }
+
+    // 今と同じ「物件提案」を送っても、内見日は消えない
+    public function test_sending_the_same_status_keeps_the_viewing_date(): void
+    {
+        $this->putViewingDate('2027-12-20');
+
+        $this->putStatus(['to' => 'proposal']);
+
+        $this->assertSame('2027-12-20', $this->case->refresh()->viewing_date?->toDateString());
+        $this->assertSame(['内見の感想を聞く 2027-12-21'], $this->todos());
     }
 
     // ボタンを2回続けて押しても、履歴もやることも1つだけ
@@ -159,7 +193,8 @@ class ChangeStatusTest extends TestCase
     {
         $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20']);
         $this->flushSession();
-        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20'])->assertInertiaFlashMissing('success');
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20', 'viewing_date_seen' => ''])
+            ->assertInertiaFlashMissing('success')->assertSessionMissing('status');
 
         $this->assertDatabaseCount('case_status_histories', 1);
         $this->assertDatabaseCount('audit_logs', 1);
@@ -171,7 +206,7 @@ class ChangeStatusTest extends TestCase
     {
         $this->putStatus(['to' => 'viewing']);
         $this->flushSession();
-        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20'])
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20', 'viewing_date_seen' => ''])
             ->assertInertiaFlash('success', '内見日を保存しました。');
 
         $this->assertSame('2027-12-20', $this->case->refresh()->viewing_date?->toDateString());
@@ -180,15 +215,64 @@ class ChangeStatusTest extends TestCase
         $this->assertSame(['内見の日程を決める 2027-12-11', '内見の感想を聞く 2027-12-21'], $this->todos());
     }
 
-    // ほかの人が先に内見日を入れていたら、空のまま「内見」を押しても、その日付を消さない
-    public function test_empty_date_does_not_clear_the_date_someone_already_set(): void
+    /**
+     * 画面を開いたあとに、ほかの人が内見日を 12/25 に変えていたら、古い画面からの操作では何も変えずに知らせる。
+     * もう「内見」になっていても、まだ「物件提案」のままでも同じ
+     */
+    #[DataProvider('staleViewingDates')]
+    public function test_date_changed_by_someone_else_is_not_overwritten(bool $alreadyViewing, string $seen, string $sent): void
     {
-        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20']);
+        $this->putViewingDate('2027-12-20');
+        $alreadyViewing
+            ? $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-25'])
+            : $this->putViewingDate('2027-12-25');
+        $statusBefore = $this->case->refresh()->status;
+        $logs = DB::table('audit_logs')->count();
         $this->flushSession();
-        $this->putStatus(['to' => 'viewing', 'viewing_date' => ''])->assertInertiaFlashMissing('success');
 
-        $this->assertSame('2027-12-20', $this->case->refresh()->viewing_date?->toDateString());
-        $this->assertSame(['内見の感想を聞く 2027-12-21'], $this->todos());
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => $sent, 'viewing_date_seen' => $seen])
+            ->assertRedirect()->assertInertiaFlashMissing('success')
+            ->assertSessionHas('status', 'viewing-date-changed');
+
+        $this->case->refresh();
+        $this->assertSame($statusBefore, $this->case->status);
+        $this->assertSame('2027-12-25', $this->case->viewing_date?->toDateString());
+        $this->assertSame(['内見の感想を聞く 2027-12-26'], $this->todos());
+        $this->assertDatabaseCount('audit_logs', $logs);
+    }
+
+    /** @return array<string, array{bool, string, string}> */
+    public static function staleViewingDates(): array
+    {
+        return [
+            '物件提案のまま、古い日付を送る' => [false, '2027-12-20', '2027-12-20'],
+            '物件提案のまま、別の日付を送る' => [false, '2027-12-20', '2027-12-22'],
+            '物件提案のまま、空で送る' => [false, '2027-12-20', ''],
+            '開いたときは空だった' => [false, '', '2027-12-22'],
+            'もう内見で、古い日付を送る' => [true, '2027-12-20', '2027-12-20'],
+            'もう内見で、空で送る' => [true, '', ''],
+        ];
+    }
+
+    // 2人が同じ日付を選んだだけなら、食いちがいはないので、そのまま進める
+    public function test_same_date_chosen_by_two_people_is_fine(): void
+    {
+        $this->putViewingDate('2027-12-25');
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-25', 'viewing_date_seen' => '2027-12-20'])
+            ->assertSessionMissing('status');
+
+        $this->assertSame(CaseStatus::Viewing, $this->case->refresh()->status);
+    }
+
+    // くらべる相手は、渡された案件（古いかもしれない）ではなく、ロックして読み直した今の内見日
+    public function test_seen_date_is_compared_with_the_current_one(): void
+    {
+        $readBefore = CustomerCase::query()->findOrFail($this->case->id);
+        $this->case->update(['viewing_date' => '2027-12-25']);
+
+        $this->expectException(ViewingDateChangedException::class);
+
+        app(ChangeCaseStatus::class)->handle($readBefore, CaseStatus::Viewing, $this->sales);
     }
 
     // 2人が同時に押したとき。あとの人が持っている案件は、前の人が変える前に読んだもの（物件提案のまま）なので、
@@ -292,6 +376,7 @@ class ChangeStatusTest extends TestCase
             '空' => [[], 'to'],
             '文字でない' => [['to' => ['viewing']], 'to'],
             '理由が256文字' => [['to' => 'hearing', 'note' => str_repeat('あ', 256)], 'note'],
+            '開いたときの内見日が日付でない' => [['to' => 'viewing', 'viewing_date_seen' => '12/20'], 'viewing_date_seen'],
             '内見日が日付でない' => [['to' => 'viewing', 'viewing_date' => '12/20'], 'viewing_date'],
         ];
     }
@@ -464,6 +549,113 @@ class ChangeStatusTest extends TestCase
         $this->assertNotNull($this->case->todos()->where('auto_key', TodoKey::ViewingFollowup)->sole()->completed_at);
     }
 
+    // 「日程を決める」が残ったまま、物件提案に戻してまた「内見」に進めても、2件にしない
+    public function test_open_schedule_todo_is_not_duplicated_when_moving_to_viewing_again(): void
+    {
+        $this->putStatus(['to' => 'viewing']);
+        $this->putStatus(['to' => 'proposal']);
+        $this->putStatus(['to' => 'viewing']);
+
+        $this->assertSame(1, $this->case->todos()->where('auto_key', TodoKey::ViewingSchedule)->count());
+    }
+
+    // 感想を聞き終えたあと、同じ内見日のまま「内見」に進め直しても、もう一度は聞かせない
+    public function test_finished_followup_is_not_created_again_for_the_same_date(): void
+    {
+        $this->putViewingDate('2027-12-20');
+        Todo::query()->sole()->update(['completed_at' => now()]);
+
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20']);
+
+        $this->assertDatabaseCount('todos', 1);
+    }
+
+    // ---- もう終わった内見（12/12）の「感想を聞く」は、聞くまで残す ----
+
+    public function test_followup_of_a_finished_viewing_is_kept_when_moving_to_viewing_without_a_date(): void
+    {
+        $this->putViewingDate('2027-12-12');
+        $this->travelTo('2027-12-14 10:00');
+
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '']);
+
+        $this->assertSame(['内見の感想を聞く 2027-12-13', '内見の日程を決める 2027-12-15'], $this->todos());
+    }
+
+    public function test_followup_of_a_finished_viewing_is_kept_when_clearing_the_date(): void
+    {
+        $this->putViewingDate('2027-12-12');
+        $this->travelTo('2027-12-14 10:00');
+
+        $this->putViewingDate('');
+
+        $this->assertSame(['内見の感想を聞く 2027-12-13'], $this->todos());
+    }
+
+    // 次の内見日を入れても、前の「感想を聞く」は動かさない。次の内見だけがなくなったら、次の分だけを消す
+    public function test_next_viewing_has_its_own_followup(): void
+    {
+        $this->putViewingDate('2027-12-12');
+        $this->travelTo('2027-12-14 10:00');
+
+        $this->putViewingDate('2027-12-20');
+        $this->assertSame(['内見の感想を聞く 2027-12-13', '内見の感想を聞く 2027-12-21'], $this->todos());
+
+        $this->putViewingDate('2027-12-22');
+        $this->assertSame(['内見の感想を聞く 2027-12-13', '内見の感想を聞く 2027-12-23'], $this->todos());
+
+        $this->putViewingDate('');
+        $this->assertSame(['内見の感想を聞く 2027-12-13'], $this->todos());
+    }
+
+    // いったん日付を空にしてから次の内見日を入れても、前の「感想を聞く」は動かさない
+    public function test_finished_followup_is_not_moved_after_the_date_was_cleared(): void
+    {
+        $this->putViewingDate('2027-12-12');
+        $this->travelTo('2027-12-14 10:00');
+        $this->putViewingDate('');
+
+        $this->putViewingDate('2027-12-20');
+
+        $this->assertSame(['内見の感想を聞く 2027-12-13', '内見の感想を聞く 2027-12-21'], $this->todos());
+    }
+
+    // 次の分をもう完了にしていても、代わりに前の「感想を聞く」を消したりしない
+    public function test_finished_followup_is_kept_even_if_the_next_one_is_done(): void
+    {
+        $this->putViewingDate('2027-12-12');
+        $this->travelTo('2027-12-14 10:00');
+        $this->putViewingDate('2027-12-20');
+        $this->case->todos()->whereDate('due_date', '2027-12-21')->sole()->update(['completed_at' => now()]);
+
+        $this->putViewingDate('');
+
+        $this->assertSame(['内見の感想を聞く 2027-12-13', '内見の感想を聞く 2027-12-21'], $this->todos());
+    }
+
+    // 内見日が今日なら、まだ行っていないと考える（当日に延期や中止になることのほうが多いため）
+    public function test_viewing_today_is_treated_as_not_done_yet(): void
+    {
+        $this->putViewingDate('2027-12-10');
+        $this->putViewingDate('2027-12-15');
+        $this->assertSame(['内見の感想を聞く 2027-12-16'], $this->todos());
+
+        $this->travelTo('2027-12-15 23:00');
+        $this->putViewingDate('');
+        $this->assertSame([], $this->todos());
+    }
+
+    // 過ぎた日付でも、同じ日付のまま「内見」に進めたなら同じ内見なので、2件にしない
+    public function test_same_past_date_does_not_duplicate_the_followup(): void
+    {
+        $this->putViewingDate('2027-12-12');
+        $this->travelTo('2027-12-14 10:00');
+
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-12']);
+
+        $this->assertSame(['内見の感想を聞く 2027-12-13'], $this->todos());
+    }
+
     /** @param  array<string, mixed>  $input */
     #[DataProvider('invalidViewingDates')]
     public function test_invalid_viewing_date_is_rejected(array $input): void
@@ -489,11 +681,18 @@ class ChangeStatusTest extends TestCase
     }
 
     /**
+     * 「内見」に進めるときは、開いたばかりの画面（今の内見日が見えている）から送った形にする。
+     * 古い画面から送るときは、viewing_date_seen を書く
+     *
      * @param  array<string, mixed>  $input
      * @return TestResponse<Response>
      */
     private function putStatus(array $input, ?User $by = null): TestResponse
     {
+        if (($input['to'] ?? null) === 'viewing') {
+            $input += ['viewing_date' => '', 'viewing_date_seen' => $this->case->refresh()->viewing_date?->toDateString()];
+        }
+
         return $this->actingAs($by ?? $this->sales)->put("/cases/{$this->case->id}/status", $input);
     }
 

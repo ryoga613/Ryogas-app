@@ -33,26 +33,73 @@ final class CreateAutoTodos
     }
 
     /**
-     * 内見日が入ったときの「内見の感想を聞く」。まだ終わっていないものがあれば、増やさずに期限だけ動かす。
+     * 内見日が入ったときの「内見の感想を聞く」。まだ行っていない内見の日付が変わったなら、増やさずに期限だけ動かす。
      * 1件ずつ足すと、内見が延びるたびに、前の日付のやることが残ってしまうため
+     *
+     * @param  CarbonImmutable|null  $dateBefore  変える前の内見日
      */
-    public function viewingFollowup(CustomerCase $case): void
+    public function viewingFollowup(CustomerCase $case, ?CarbonImmutable $dateBefore): void
     {
-        $open = $case->openTodos()->where('auto_key', TodoKey::ViewingFollowup)->latest('id')->first();
+        $latest = $this->latestFollowup($case);
 
-        if ($open === null) {
+        // 感想を聞き終えたあと、同じ日付のまま「内見」に進め直しただけなら、もう一度は聞かせない
+        if ($this->isSameViewing($case, $dateBefore) && $latest?->completed_at !== null) {
+            return;
+        }
+
+        if ($latest === null || ! $this->isMovable($latest, $case, $dateBefore)) {
             $this->handle($case, 'viewing_followup');
 
             return;
         }
 
-        $open->update(['due_date' => $this->dueDate($case, $this->rule('viewing_followup'))]);
+        $latest->update(['due_date' => $this->dueDate($case, $this->rule('viewing_followup'))]);
     }
 
-    /** 内見日が空になったときに、終わっていない「内見の感想を聞く」を消す（なくなった内見の感想は聞けないため） */
-    public function removeViewingFollowup(CustomerCase $case): void
+    /**
+     * 内見日が空になったときに、「内見の感想を聞く」を消す（なくなった内見の感想は聞けないため）。
+     * もう終わった内見の分は、まだ聞いていないので残す
+     *
+     * @param  CarbonImmutable|null  $dateBefore  変える前の内見日
+     */
+    public function removeViewingFollowup(CustomerCase $case, ?CarbonImmutable $dateBefore): void
     {
-        $case->openTodos()->where('auto_key', TodoKey::ViewingFollowup)->delete();
+        $latest = $this->latestFollowup($case);
+
+        if ($latest !== null && $this->isMovable($latest, $case, $dateBefore)) {
+            $latest->delete();
+        }
+    }
+
+    // 「内見の日程を決める」。まだ終わっていないものがあれば、増やさない
+    public function viewingSchedule(CustomerCase $case): void
+    {
+        if ($case->openTodos()->where('auto_key', TodoKey::ViewingSchedule)->doesntExist()) {
+            $this->handle($case, 'viewing_schedule');
+        }
+    }
+
+    // いちばん新しい1件が、今の内見の分。それより古いものは前の内見の分なので、さわらない
+    private function latestFollowup(CustomerCase $case): ?Todo
+    {
+        return $case->todos()->where('auto_key', TodoKey::ViewingFollowup)->latest('id')->first();
+    }
+
+    // 内見日が変わっていなければ、過ぎた日付でも、同じ内見のこと
+    private function isSameViewing(CustomerCase $case, ?CarbonImmutable $dateBefore): bool
+    {
+        return $dateBefore !== null && ($case->viewing_date?->isSameDay($dateBefore) ?? false);
+    }
+
+    // 「内見の感想を聞く」を、動かしたり消したりしてよいか。もう終わった内見の分なら、聞くまで残すので false。
+    // 変える前の内見日が過ぎていたら終わった、今日以降ならまだ行っていない、と考える
+    private function isMovable(Todo $followup, CustomerCase $case, ?CarbonImmutable $dateBefore): bool
+    {
+        if ($followup->completed_at !== null || $dateBefore === null) {
+            return false;
+        }
+
+        return $dateBefore->isAfter(CarbonImmutable::yesterday()) || $this->isSameViewing($case, $dateBefore);
     }
 
     /** @return array{auto_key: string, titles: list<string>, days: int, unit: string, from: string} */

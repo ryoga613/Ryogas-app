@@ -3,7 +3,6 @@
 namespace App\Actions\Cases;
 
 use App\Enums\CaseStatus;
-use App\Enums\TodoKey;
 use App\Models\CustomerCase;
 use App\Models\User;
 use App\Support\Audit;
@@ -25,7 +24,9 @@ final class SetViewingDate
             // ロックして読み直す理由は、ChangeCaseStatus と同じ
             $locked = CustomerCase::query()->lockForUpdate()->findOrFail($case->id);
 
-            if ($locked->viewing_date?->toDateString() === $date?->toDateString()) {
+            $before = $locked->viewing_date;
+
+            if ($before?->toDateString() === $date?->toDateString()) {
                 return false;
             }
 
@@ -33,9 +34,9 @@ final class SetViewingDate
             $locked->touchLastAction();
 
             if ($date !== null) {
-                $this->createAutoTodos->viewingFollowup($locked);
+                $this->createAutoTodos->viewingFollowup($locked, $before);
             } else {
-                $this->createAutoTodos->removeViewingFollowup($locked);
+                $this->createAutoTodos->removeViewingFollowup($locked, $before);
                 $this->askToScheduleAgain($locked);
             }
             Audit::record('case.updated', $locked, $by);
@@ -47,10 +48,8 @@ final class SetViewingDate
     // 「内見」のまま日付がなくなったら、「内見の日程を決める」に戻す（やることが0件になって忘れないように）
     private function askToScheduleAgain(CustomerCase $case): void
     {
-        $alreadyThere = $case->openTodos()->where('auto_key', TodoKey::ViewingSchedule)->exists();
-
-        if ($case->status === CaseStatus::Viewing && ! $alreadyThere) {
-            $this->createAutoTodos->handle($case, 'viewing_schedule');
+        if ($case->status === CaseStatus::Viewing) {
+            $this->createAutoTodos->viewingSchedule($case);
         }
     }
 }
