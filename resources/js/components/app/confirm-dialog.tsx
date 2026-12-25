@@ -46,6 +46,14 @@ export default function ConfirmDialog({
             <DialogContent
                 // 名前がとても長いときや、スマホを横にしたときも、ボタンまでスクロールできるようにする
                 className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+                // 外側を押すと閉じる。ただし、ボタンに重なった知らせ（トースト）の「×」を押したときは閉じない。
+                // トーストはダイアログの外側にあるので、そのままだと、いっしょに閉じて、入力した内容が消えてしまう
+                onInteractOutside={(event) => {
+                    const pressed = event.detail.originalEvent.target;
+                    if (pressed instanceof Element && pressed.closest('[data-sonner-toaster]')) {
+                        event.preventDefault();
+                    }
+                }}
                 {...returnFocus}
             >
                 {/* overflow-wrap:anywhere：長いメールアドレスなどを途中で折り返す（スマホで右にはみ出さないように） */}

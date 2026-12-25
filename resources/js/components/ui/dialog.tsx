@@ -30,7 +30,7 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 const DialogContent = React.forwardRef<
     React.ElementRef<typeof DialogPrimitive.Content>,
     React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+>(({ className, children, onEscapeKeyDown, ...props }, ref) => (
     <DialogPortal>
         <DialogOverlay />
         <DialogPrimitive.Content
@@ -40,6 +40,14 @@ const DialogContent = React.forwardRef<
                 'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-lg',
                 className,
             )}
+            // 日本語の変換を取り消す Esc では閉じない。閉じると、書いた文章が全部消えてしまう。
+            // 229 は「日本語入力が使っているキー」の番号。Safari は isComposing だけだと見のがすことがある
+            onEscapeKeyDown={(event) => {
+                if (event.isComposing || event.keyCode === 229) {
+                    event.preventDefault();
+                }
+                onEscapeKeyDown?.(event);
+            }}
             {...props}
         >
             {children}

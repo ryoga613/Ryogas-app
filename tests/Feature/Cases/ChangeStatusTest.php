@@ -6,6 +6,7 @@ use App\Actions\Cases\ChangeCaseStatus;
 use App\Actions\Cases\SetViewingDate;
 use App\Enums\CaseStatus;
 use App\Enums\TodoKey;
+use App\Exceptions\CaseChangedException;
 use App\Exceptions\ViewingDateChangedException;
 use App\Models\CustomerCase;
 use App\Models\Todo;
@@ -206,7 +207,7 @@ class ChangeStatusTest extends TestCase
     {
         $this->putStatus(['to' => 'viewing']);
         $this->flushSession();
-        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20', 'viewing_date_seen' => ''])
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20', 'viewing_date_seen' => '', 'status_seen' => 'proposal'])
             ->assertInertiaFlash('success', '内見日を保存しました。');
 
         $this->assertSame('2027-12-20', $this->case->refresh()->viewing_date?->toDateString());
@@ -252,6 +253,62 @@ class ChangeStatusTest extends TestCase
             'もう内見で、古い日付を送る' => [true, '2027-12-20', '2027-12-20'],
             'もう内見で、空で送る' => [true, '', ''],
         ];
+    }
+
+    /**
+     * 「物件提案」の画面を開いたあとに、ほかの人が別のステータスに変えていたら、何も変えずに知らせる
+     *
+     * @param  array<string, mixed>  $input
+     */
+    #[DataProvider('staleStatuses')]
+    public function test_status_changed_by_someone_else_is_not_overwritten(CaseStatus $now, array $input): void
+    {
+        app(ChangeCaseStatus::class)->handle($this->case, $now, null);
+        $todos = $this->todos();
+        $logs = DB::table('audit_logs')->count();
+
+        $this->putStatus([...$input, 'status_seen' => 'proposal'])
+            ->assertRedirect()->assertInertiaFlashMissing('success')->assertSessionHas('status', 'case-changed');
+
+        $this->assertSame($now, $this->case->refresh()->status);
+        $this->assertSame($todos, $this->todos());
+        $this->assertDatabaseCount('case_status_histories', 1);
+        $this->assertDatabaseCount('audit_logs', $logs);
+    }
+
+    /** @return array<string, array{CaseStatus, array<string, mixed>}> */
+    public static function staleStatuses(): array
+    {
+        return [
+            '入居済みになっていた' => [CaseStatus::MovedIn, ['to' => 'hearing']],
+            '手では選べない契約になっていた' => [CaseStatus::Contract, ['to' => 'hearing']],
+            '入居済みになっていて、内見を選ぶ' => [CaseStatus::MovedIn, ['to' => 'viewing', 'viewing_date' => '2027-12-20']],
+            // 内見日もずれているが、ステータスのほうを知らせる（内見日だけを直しても、進めてはいけないため）
+            '内見日もずれている' => [CaseStatus::MovedIn, ['to' => 'viewing', 'viewing_date' => '2027-12-20', 'viewing_date_seen' => '2027-12-15']],
+        ];
+    }
+
+    // 古い画面からでも、選んだものがもう今のステータスなら、食いちがいはないので止めない（2回押したときなど）
+    public function test_choosing_the_current_status_from_an_old_page_is_fine(): void
+    {
+        $this->putStatus(['to' => 'hearing', 'status_seen' => 'proposal'])->assertSessionMissing('status');
+        $this->flushSession();
+        $this->putStatus(['to' => 'hearing', 'status_seen' => 'proposal'])
+            ->assertSessionHasNoErrors()->assertSessionMissing('status')->assertInertiaFlashMissing('success');
+
+        $this->assertSame(CaseStatus::Hearing, $this->case->refresh()->status);
+        $this->assertDatabaseCount('case_status_histories', 1);
+    }
+
+    // くらべる相手は、渡された案件（古いかもしれない）ではなく、ロックして読み直した今のステータス
+    public function test_seen_status_is_compared_with_the_current_one(): void
+    {
+        $readBefore = CustomerCase::query()->findOrFail($this->case->id);
+        $this->case->update(['status' => CaseStatus::MovedIn]);
+
+        $this->expectException(CaseChangedException::class);
+
+        app(ChangeCaseStatus::class)->handle($readBefore, CaseStatus::Hearing, $this->sales, statusSeen: CaseStatus::Proposal);
     }
 
     // 2人が同じ日付を選んだだけなら、食いちがいはないので、そのまま進める
@@ -376,6 +433,8 @@ class ChangeStatusTest extends TestCase
             '空' => [[], 'to'],
             '文字でない' => [['to' => ['viewing']], 'to'],
             '理由が256文字' => [['to' => 'hearing', 'note' => str_repeat('あ', 256)], 'note'],
+            '開いたときのステータスがない' => [['to' => 'hearing', 'status_seen' => ''], 'status_seen'],
+            '開いたときのステータスがおかしい' => [['to' => 'hearing', 'status_seen' => 'x'], 'status_seen'],
             '開いたときの内見日が日付でない' => [['to' => 'viewing', 'viewing_date_seen' => '12/20'], 'viewing_date_seen'],
             '内見日が日付でない' => [['to' => 'viewing', 'viewing_date' => '12/20'], 'viewing_date'],
         ];
@@ -681,16 +740,17 @@ class ChangeStatusTest extends TestCase
     }
 
     /**
-     * 「内見」に進めるときは、開いたばかりの画面（今の内見日が見えている）から送った形にする。
-     * 古い画面から送るときは、viewing_date_seen を書く
+     * 開いたばかりの画面（今のステータスと内見日が見えている）から送った形にする。
+     * 古い画面から送るときは、status_seen や viewing_date_seen を書く
      *
      * @param  array<string, mixed>  $input
      * @return TestResponse<Response>
      */
     private function putStatus(array $input, ?User $by = null): TestResponse
     {
+        $input += ['status_seen' => $this->case->refresh()->status->value];
         if (($input['to'] ?? null) === 'viewing') {
-            $input += ['viewing_date' => '', 'viewing_date_seen' => $this->case->refresh()->viewing_date?->toDateString()];
+            $input += ['viewing_date' => '', 'viewing_date_seen' => $this->case->viewing_date?->toDateString()];
         }
 
         return $this->actingAs($by ?? $this->sales)->put("/cases/{$this->case->id}/status", $input);

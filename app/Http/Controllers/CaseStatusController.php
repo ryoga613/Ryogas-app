@@ -25,6 +25,7 @@ class CaseStatusController extends Controller
         ChangeCaseStatus $changeStatus,
         SetViewingDate $setViewingDate,
     ): RedirectResponse {
+        // ほかの人が先にステータスを変えていたら、CaseChangedException が「case-changed」を持って元の画面に戻す
         try {
             $message = $this->change($request, $case, $user, $changeStatus, $setViewingDate);
         } catch (ViewingDateChangedException) {
@@ -72,6 +73,7 @@ class CaseStatusController extends Controller
                 note: $request->validated('note'),
                 viewingDate: $viewingDate,
                 viewingDateSeen: $request->viewingDateSeen(),
+                statusSeen: CaseStatus::from($request->validated('status_seen')),
             );
 
             if ($changed) {

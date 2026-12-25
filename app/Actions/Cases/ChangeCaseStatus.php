@@ -3,6 +3,7 @@
 namespace App\Actions\Cases;
 
 use App\Enums\CaseStatus;
+use App\Exceptions\CaseChangedException;
 use App\Exceptions\ViewingDateChangedException;
 use App\Models\CustomerCase;
 use App\Models\User;
@@ -25,8 +26,10 @@ final class ChangeCaseStatus
      * @param  string|null  $todoKey  いつもとちがう自動のやることを入れるときの、config/status_todos.php のキー
      * @param  CarbonImmutable|null  $viewingDate  「内見」に進めるときの内見日。null なら、前の内見日も空にする
      * @param  CarbonImmutable|null  $viewingDateSeen  「内見」に進めるときの、画面を開いたときの内見日
+     * @param  CaseStatus|null  $statusSeen  画面を開いたときのステータス。申込みや審査の処理のように、画面で選んだのではないときは null（くらべない）
      * @return bool 変えたら true。もうそのステータスなら、何もせずに false
      *
+     * @throws CaseChangedException 画面を開いたあとに、ほかの人がステータスを変えていた
      * @throws ViewingDateChangedException 「内見」に進めるとき、画面を開いたあとに、ほかの人が内見日を変えていた
      */
     public function handle(
@@ -37,12 +40,19 @@ final class ChangeCaseStatus
         ?string $todoKey = null,
         ?CarbonImmutable $viewingDate = null,
         ?CarbonImmutable $viewingDateSeen = null,
+        ?CaseStatus $statusSeen = null,
     ): bool {
-        return DB::transaction(function () use ($case, $to, $by, $note, $todoKey, $viewingDate, $viewingDateSeen): bool {
+        return DB::transaction(function () use ($case, $to, $by, $note, $todoKey, $viewingDate, $viewingDateSeen, $statusSeen): bool {
             // ほかの人が同時に変えていたら、終わるまで待ってから、今の状態を読み直す（履歴ややることが2つできないように）
             $locked = CustomerCase::query()->lockForUpdate()->findOrFail($case->id);
             $from = $locked->status;
             $dateBefore = $locked->viewing_date;
+
+            // 開いたときと今がちがえば、ほかの人が変えている。古い画面から、進んだ案件を前に戻してしまわないように止める。
+            // ただし、選んだものがもう今のステータスなら、食いちがいはないので止めない（2回押したときなど）
+            if ($statusSeen !== null && $statusSeen !== $from && $to !== $from) {
+                throw new CaseChangedException;
+            }
 
             // もう「内見」になっているときも、いっしょに届いた内見日が古いかもしれないので、先に確かめる
             if ($to === CaseStatus::Viewing) {

@@ -355,7 +355,9 @@ class ShowCaseTest extends TestCase
         $this->case->update(['status' => CaseStatus::Proposal]);
 
         $this->actingAs($this->sales)->from("/cases/{$this->case->id}")->followingRedirects()
-            ->put("/cases/{$this->case->id}/status", ['to' => 'viewing', 'note' => null, 'viewing_date' => '2027-12-20', 'viewing_date_seen' => null])
+            ->put("/cases/{$this->case->id}/status", [
+                'to' => 'viewing', 'note' => null, 'status_seen' => 'proposal', 'viewing_date' => '2027-12-20', 'viewing_date_seen' => null,
+            ])
             ->assertInertia(fn (Assert $page) => $page
                 ->where('status', 'viewing-date-changed')->where('case.viewing_date_seen', '2027-12-12'));
     }

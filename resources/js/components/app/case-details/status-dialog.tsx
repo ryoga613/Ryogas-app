@@ -25,12 +25,13 @@ const viewingDatesOf = (customerCase: CaseBasics) => ({
 export default function StatusDialog({ customerCase, targets }: StatusDialogProps) {
     // 選択肢は、開いたときのものを使い続ける。送ったあとにほかの人の変更が届いて、選んだものが消えないように
     const [options, setOptions] = useState<StatusOption[]>([]);
-    const form = useForm({ to: '', note: '', ...viewingDatesOf(customerCase) });
+    const form = useForm({ to: '', note: '', status_seen: customerCase.status, ...viewingDatesOf(customerCase) });
     const edit = useEditDialog({
         onOpen: () => {
             setOptions(targets.filter((target) => target.value !== customerCase.status));
             form.clearErrors();
-            form.setData({ to: '', note: '', ...viewingDatesOf(customerCase) });
+            // status_seen（開いたときのステータス）は、開いている間は変えない。ほかの人の変更に、サーバーが気づけるように
+            form.setData({ to: '', note: '', status_seen: customerCase.status, ...viewingDatesOf(customerCase) });
         },
         onViewingDateChanged: (page: Page) => form.setData((data) => ({ ...data, ...viewingDatesOf(page.props.case as CaseBasics) })),
     });
@@ -48,6 +49,7 @@ export default function StatusDialog({ customerCase, targets }: StatusDialogProp
                 onSubmit={(e) => edit.save(e, (visit) => form.put(route('cases.status', customerCase.id), visit))}
                 processing={form.processing}
                 notice={edit.notice}
+                isStale={edit.isStale}
             >
                 <fieldset aria-describedby={form.errors.to ? 'to-error' : undefined}>
                     <legend className="mb-2 text-[15px] font-bold">変えたあとのステータス（必須）</legend>
