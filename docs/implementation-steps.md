@@ -434,9 +434,9 @@ class RegisterCompanyTest extends TestCase
   - `CreateCustomerCase::handle(User $by, array $data): CustomerCase`
 - ルート：`GET /cases/create`、`POST /cases`
 
-入力チェック：nickname 必須・50文字まで、referral\_source 50文字まで、assignee\_ids 必須で1人以上・同じ会社の active な社員、primary\_assignee\_id 必須で assignee\_ids の中、budget 0〜10,000,000 の整数、area・layout・move\_in\_timing 255文字まで、must\_haves・memo 2,000文字まで。営業は自分を外せない（管理者は外せる）。
+入力チェック：nickname 必須・50文字まで、referral\_source 50文字まで、assignee\_ids 必須で1人以上・同じ会社の active な社員、primary\_assignee\_id 必須で assignee\_ids の中、budget 0〜10,000,000 の整数、area・layout・move\_in\_timing 255文字まで、must\_haves・memo 2,000文字まで。営業も自分を外せる（0人にはできない）。
 
-登録したあとは案件詳細へ移す。案件詳細は Task 16 で作るので、それまではホームへ戻す（Task 16 で `CustomerCaseController::store` の行き先を直す）。
+登録したあとは案件詳細へ移す。案件詳細は Task 16 で作るので、それまではホームへ戻す（Task 16 で `CustomerCaseController::store` の行き先を直す）。自分を担当に入れずに登録した営業は、案件詳細を見られず 403 になるので、Task 16 のあともホームへ移す。
 
 1つのトランザクションで：案件（hearing、last\_action\_at 今）、担当者、希望条件（どれか入っていれば）、履歴（from null → hearing）、自動のやること `hearing`、Audit `case.created`。
 
@@ -476,15 +476,16 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 14: 基本情報・希望条件・担当者を直す
 
-**Files:** `app/Actions/Cases/{UpdateCaseBasics,AddCustomerWish,SyncAssignees}.php`、各 FormRequest、Test: `tests/Feature/Cases/EditCaseTest.php`
+**Files:** `app/Actions/Cases/{UpdateCaseBasics,AddCustomerWish,SyncAssignees}.php`、`app/Support/CaseVersion.php`、`app/Exceptions/CaseChangedException.php`、FormRequest 3つと部品 `HasCaseFields`（登録と同じ決まりを使う）、Test: `tests/Feature/Cases/EditCaseTest.php`
 
 **Interfaces:**
 
-- Produces: `UpdateCaseBasics::handle(CustomerCase $case, User $by, array $data): void`（nickname・referral\_source・memo）、`AddCustomerWish::handle(CustomerCase $case, User $by, array $data): CustomerWish`、`SyncAssignees::handle(CustomerCase $case, User $by, array $userIds, string $primaryId): void`。どれも Audit `case.updated` と `touchLastAction()`
-- ルート：`PUT /cases/{case}`、`POST /cases/{case}/wishes`、`PUT /cases/{case}/assignees`
+- Produces: `UpdateCaseBasics::handle(CustomerCase $case, User $by, array $data, string $version): bool`（nickname・referral\_source・memo）、`AddCustomerWish::handle(CustomerCase $case, User $by, array $data, string $version): bool`、`SyncAssignees::handle(CustomerCase $case, User $by, array $userIds, string $primaryId, string $version): bool`。変えたら true、今と同じなら何もせず false。どれも Audit `case.updated`。`touchLastAction()` は希望条件だけ（01 の「最後の対応」）
+- `CaseVersion::basics/wish/assignees(CustomerCase $case): string`：画面を開いたときの合い札。今とちがえば `CaseChangedException`（元の画面に戻し、`status` に `case-changed`）
+- ルート：`PUT /cases/{case}`、`POST /cases/{case}/wishes`、`PUT /cases/{case}/assignees`。営業が自分を外したら、ホームへ移す
 
-* [ ] **Step 1:** テスト：希望条件を保存すると行が増え古い行は残る。担当を付け替えても主担当はちょうど1人。0人・主担当が選んだ人の中にない、はエラー。営業が自分を外すとエラー（管理者は外せる）
-* [ ] **Step 2:** FAIL → 作る → PASS → コミット「案件の編集」
+* [x] **Step 1:** テスト：希望条件を保存すると行が増え古い行は残る。担当を付け替えても主担当はちょうど1人。0人・主担当が選んだ人の中にない、はエラー。営業も自分を外せて、外れたあとは 403。古い画面からの保存では何も変わらない。2回続けて送っても1回分
+* [x] **Step 2:** FAIL → 作る → PASS → コミット「案件の編集」
 
 ### Task 15: 見られる人と削除
 
@@ -504,7 +505,7 @@ class RegisterCompanyTest extends TestCase
 
 **Interfaces:**
 
-- Produces: props：`case`（status・label・viewing\_date・has\_new\_contact）、`currentWish`、`wishes`、`assignees`、`statusHistories`、`todos`、`messages`、`applications`、`costEstimates`、`members`（担当に選べる社員）、`manualTargets`、`can`（update・delete）、`status`（session の値。`viewing-date-changed` のときの文は 03 の 8章）
+- Produces: props：`case`（status・label・viewing\_date・has\_new\_contact）、`currentWish`、`wishes`、`assignees`、`statusHistories`、`todos`、`messages`、`applications`、`costEstimates`、`members`（担当に選べる社員）、`manualTargets`、`can`（update・delete）、`versions`（basics・wish・assignees。`CaseVersion` で作る）、`status`（session の値。`viewing-date-changed` と `case-changed` のときの文は 03 の 8章）
 - 開くたびに Audit `case.viewed`
 
 * [ ] **Step 1:** テスト：`cases/show` を返し、statusHistories が新しい順、audit\_logs に case.viewed が1行。session の `status` が画面に渡る
