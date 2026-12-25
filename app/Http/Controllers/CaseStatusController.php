@@ -26,13 +26,13 @@ class CaseStatusController extends Controller
     ): RedirectResponse {
         // ほかの人が先に変えていたら、CaseChangedException（ステータス）か ViewingDateChangedException（内見日）が、
         // 理由を持って元の画面に戻す
-        $message = $this->change($request, $case, $user, $changeStatus, $setViewingDate);
+        [$message, $isNoteSaved] = $this->change($request, $case, $user, $changeStatus, $setViewingDate);
 
         if ($message !== null) {
             Inertia::flash('success', $message);
         }
 
-        return back();
+        return $isNoteSaved ? back() : back()->with('status', 'note-not-saved');
     }
 
     public function updateViewingDate(
@@ -48,19 +48,22 @@ class CaseStatusController extends Controller
         return back();
     }
 
-    // 変えたことを知らせる文を返す。もうその状態だったとき（2回押したなど）は、何も変えていないので null
+    /**
+     * @return array{string|null, bool} 変えたことを知らせる文（もうその状態だったときは、何も変えていないので null）と、
+     *                                  書いた理由が履歴に残っているか
+     */
     private function change(
         ChangeCaseStatusRequest $request,
         CustomerCase $case,
         User $user,
         ChangeCaseStatus $changeStatus,
         SetViewingDate $setViewingDate,
-    ): ?string {
+    ): array {
         $to = CaseStatus::from($request->validated('to'));
         $viewingDate = $request->viewingDate();
 
         // 2つの処理の間に、ほかの人が内見日を変えられないように、まとめて1つのトランザクションにする
-        return DB::transaction(function () use ($request, $case, $user, $changeStatus, $setViewingDate, $to, $viewingDate): ?string {
+        return DB::transaction(function () use ($request, $case, $user, $changeStatus, $setViewingDate, $to, $viewingDate): array {
             $changed = $changeStatus->handle(
                 $case,
                 $to,
@@ -72,14 +75,27 @@ class CaseStatusController extends Controller
             );
 
             if ($changed) {
-                return "ステータスを「{$to->label()}」に変えました。";
+                return ["ステータスを「{$to->label()}」に変えました。", true];
             }
 
             // ほかの人が先に「内見」にしていても、入れてもらった内見日は捨てずに保存する。
             // 空なら何もしない（過ぎた内見日は欄に最初から入らないので、消すつもりがなくても空で届くため）
             $dateSaved = $viewingDate !== null && $setViewingDate->handle($case, $user, $viewingDate, $request->viewingDateSeen());
 
-            return $dateSaved ? '内見日を保存しました。' : null;
+            return [$dateSaved ? '内見日を保存しました。' : null, $this->isNoteSaved($case, $user, $to, $request->validated('note'))];
         });
+    }
+
+    // もうそのステータスだったとき、書いた理由が履歴に残っているか。
+    // 自分が2回送っただけなら、1回目で残っている。ほかの人が先に変えていたなら、残っていない
+    private function isNoteSaved(CustomerCase $case, User $user, CaseStatus $to, ?string $note): bool
+    {
+        if ($note === null) {
+            return true;
+        }
+
+        $latest = $case->statusHistories()->first();
+
+        return $latest?->to_status === $to && $latest->changed_by === $user->id && $latest->note === $note;
     }
 }

@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 
 import { focusFirstError } from '@/lib/form-errors';
 import { isUnknownResult, startOwnNotice } from '@/lib/toasts';
+import { findUnsavedNotice } from '@/lib/unsaved-notices';
 
 interface SaveOptions {
     preserveScroll: boolean;
@@ -21,12 +22,6 @@ interface UseEditDialogOptions {
     onError?: (errors: Record<string, unknown>) => void;
 }
 
-// 欄を今の値で入れ直して、そのまま続けられるときの文。キーは、サーバーの例外（app/Exceptions）が返す status
-const valueChangedNotices: Record<string, string> = {
-    'viewing-date-changed': 'ほかの人が内見日を変えています。今の内見日を確かめて、もう一度変えてください。',
-    'takken-number-changed': 'ほかの管理者が登録番号を変えています。今の番号を確かめて、もう一度変えてください。',
-};
-
 /**
  * 入力欄のあるダイアログの、開け閉めと保存。EditDialog といっしょに使う。
  * 入力した内容は、保存できるまで消さない。うまくいったときだけ閉じる
@@ -35,7 +30,7 @@ export function useEditDialog({ onOpen, onValueChanged, onError }: UseEditDialog
     const [open, setOpen] = useState(false);
     // 保存できなかった理由
     const [notice, setNotice] = useState<string | null>(null);
-    // ほかの人が先に変えていて、もうこのダイアログからは保存できない
+    // もうこのダイアログからは保存できない（ほかの人が先に変えていたなど）
     const [isStale, setIsStale] = useState(false);
 
     const changeOpen = (next: boolean) => {
@@ -74,17 +69,19 @@ export function useEditDialog({ onOpen, onValueChanged, onError }: UseEditDialog
             preserveScroll: true,
             onSuccess: (page) => {
                 answered = true;
-                const { status } = page.props;
+                const unsaved = findUnsavedNotice(page.props.status);
 
-                if (status === 'case-changed') {
-                    // 欄も合い札も新しくしない。片方だけ新しくすると、古い内容で上書きできてしまう
-                    setNotice('ほかの人が先に変えたので、保存していません。閉じて今の内容を確かめてから、もう一度直してください。');
-                    setIsStale(true);
-                } else if (typeof status === 'string' && status in valueChangedNotices) {
-                    setNotice(valueChangedNotices[status]);
-                    onValueChanged?.(page);
-                } else {
+                if (unsaved === undefined) {
                     setOpen(false);
+                    return;
+                }
+
+                setNotice(unsaved.text + (unsaved.whenStale ?? ''));
+                if (unsaved.isStale) {
+                    // 欄も合い札も新しくしない。片方だけ新しくすると、古い内容で上書きできてしまう
+                    setIsStale(true);
+                } else {
+                    onValueChanged?.(page);
                 }
             },
             onError: (errors) => {

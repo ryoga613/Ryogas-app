@@ -1,6 +1,8 @@
 import { router } from '@inertiajs/react';
 import { toast } from 'sonner';
 
+import { findUnsavedNotice } from '@/lib/unsaved-notices';
+
 // 今出ている「できませんでした」の番号。
 // 決まった番号（id）を使い回さないのは、消した直後に同じ番号で出すと、新しいほうまで消えてしまうため（sonner は少し遅れて消す）
 let failureToast: string | number | null = null;
@@ -32,6 +34,25 @@ export function showKeptFailureToast(): void {
     if (message !== null) {
         sessionStorage.removeItem(keptMessageKey);
         showFailureToast(message);
+    }
+}
+
+interface PageResult {
+    status?: unknown;
+    errors?: Record<string, string>;
+}
+
+/**
+ * 保存しなかった理由が、ページの最初の表示といっしょに届いたときに知らせる。
+ * アプリを新しくした（デプロイした）直後は、保存したあとに Inertia がページごと読みこみ直す。
+ * 理由を出すはずのダイアログは、入力した内容といっしょに消えているので、ここで知らせないと、保存できたように見えてしまう
+ */
+export function keepUnsavedNotice({ status, errors = {} }: PageResult): void {
+    const [firstError] = Object.values(errors);
+    const message = findUnsavedNotice(status)?.text ?? (firstError && `操作できませんでした。${firstError}`);
+
+    if (message) {
+        keepFailureToast(message);
     }
 }
 

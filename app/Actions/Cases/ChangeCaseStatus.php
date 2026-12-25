@@ -75,6 +75,10 @@ final class ChangeCaseStatus
             if ($to === CaseStatus::Viewing && $viewingDate === null) {
                 $this->createAutoTodos->removeViewingFollowup($locked, $dateBefore);
             }
+            if ($from === CaseStatus::MovedIn) {
+                // 入居していないのに「入居後の様子を聞く」が残ると、次に本当に入居したとき、前の早い期限のままになる
+                $this->createAutoTodos->removeOpen($locked, 'moved_in');
+            }
             $this->addNextTodo($locked, $todoKey ?? $this->todoKeyFor($locked), $dateBefore);
             Audit::record('case.status_changed', $locked, $by);
 

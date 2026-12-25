@@ -78,6 +78,16 @@ final class CreateAutoTodos
     }
 
     /**
+     * その場面の自動のやることのうち、終わっていないものを消す。完了したものと、手で足したものは残す
+     *
+     * @param  string  $key  config/status_todos.php のキー
+     */
+    public function removeOpen(CustomerCase $case, string $key): void
+    {
+        $case->openTodos()->where('auto_key', $this->rule($key)['auto_key'])->delete();
+    }
+
+    /**
      * @param  list<string>  $titles
      * @return Collection<int, Todo>
      */

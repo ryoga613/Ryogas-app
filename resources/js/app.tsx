@@ -7,7 +7,7 @@ import { route as routeFn } from 'ziggy-js';
 
 import { Toaster } from '@/components/ui/sonner';
 import { protectHistory } from '@/lib/protect-history';
-import { setUpToasts } from '@/lib/toasts';
+import { keepUnsavedNotice, setUpToasts } from '@/lib/toasts';
 
 declare global {
     const route: typeof routeFn;
@@ -21,6 +21,7 @@ createInertiaApp({
     setup({ el, App, props }) {
         protectHistory(props.initialPage);
         setUpToasts();
+        keepUnsavedNotice(props.initialPage.props);
 
         const root = createRoot(el);
 

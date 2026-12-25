@@ -300,6 +300,39 @@ class ChangeStatusTest extends TestCase
         $this->assertDatabaseCount('case_status_histories', 1);
     }
 
+    // ほかの人が先に同じステータスに変えていたら、書いた理由は残せない。だまって消さずに知らせる
+    public function test_note_that_could_not_be_saved_is_reported(): void
+    {
+        app(ChangeCaseStatus::class)->handle($this->case, CaseStatus::Hearing, User::factory()->active()->create(), '条件が変わった');
+
+        $this->putStatus(['to' => 'hearing', 'status_seen' => 'proposal', 'note' => '予算が変わった'])
+            ->assertRedirect()->assertSessionHas('status', 'note-not-saved')->assertInertiaFlashMissing('success');
+
+        $this->assertSame(['条件が変わった'], $this->case->statusHistories()->pluck('note')->all());
+    }
+
+    // 自分が2回送っただけなら、理由は1回目で残っているので、知らせない
+    public function test_sending_twice_with_a_note_is_fine(): void
+    {
+        $input = ['to' => 'hearing', 'status_seen' => 'proposal', 'note' => '予算が変わった'];
+        $this->putStatus($input)->assertSessionMissing('status');
+        $this->flushSession();
+        $this->putStatus($input)->assertSessionMissing('status')->assertInertiaFlashMissing('success');
+
+        $this->assertSame(['予算が変わった'], $this->case->statusHistories()->pluck('note')->all());
+    }
+
+    // ほかの人が先に「内見」にしていたら、入れた内見日は保存し、理由だけを「保存していない」と知らせる
+    public function test_date_is_saved_even_if_the_note_is_not(): void
+    {
+        app(ChangeCaseStatus::class)->handle($this->case, CaseStatus::Viewing, User::factory()->active()->create());
+
+        $this->putStatus(['to' => 'viewing', 'viewing_date' => '2027-12-20', 'viewing_date_seen' => '', 'status_seen' => 'proposal', 'note' => '日程が決まった'])
+            ->assertInertiaFlash('success', '内見日を保存しました。')->assertSessionHas('status', 'note-not-saved');
+
+        $this->assertSame('2027-12-20', $this->case->refresh()->viewing_date?->toDateString());
+    }
+
     // くらべる相手は、渡された案件（古いかもしれない）ではなく、ロックして読み直した今のステータス
     public function test_seen_status_is_compared_with_the_current_one(): void
     {
@@ -398,6 +431,35 @@ class ChangeStatusTest extends TestCase
         }
 
         $this->assertSame(['希望条件を聞く 2027-12-11', '物件を提案して初期費用の概算を送る 2027-12-13'], $this->todos());
+    }
+
+    // まちがえて「入居済み」にして戻したら、「入居後の様子を聞く」は消す。
+    // 残すと、入居していないのに期限切れになり、本当に入居したときも、前の早い期限のままになる
+    public function test_moved_in_todo_is_removed_when_the_status_goes_back(): void
+    {
+        $change = fn (CaseStatus $to) => app(ChangeCaseStatus::class)->handle($this->case->refresh(), $to, $this->sales);
+        $change(CaseStatus::Hearing);
+        $change(CaseStatus::MovedIn);
+
+        $change(CaseStatus::Hearing);
+        $this->assertSame(['希望条件を聞く 2027-12-11'], $this->todos());
+
+        $this->travelTo('2028-02-20 10:00');
+        $change(CaseStatus::MovedIn);
+        $this->assertSame(['希望条件を聞く 2027-12-11', '入居後の様子を聞く 2028-03-20'], $this->todos());
+    }
+
+    // 聞き終えたものと、自分で足した同じ文言のやることは、「入居済み」から戻しても残す
+    public function test_finished_and_manual_todos_are_kept_when_leaving_moved_in(): void
+    {
+        $change = fn (CaseStatus $to) => app(ChangeCaseStatus::class)->handle($this->case->refresh(), $to, $this->sales);
+        $change(CaseStatus::MovedIn);
+        $this->case->todos()->sole()->update(['completed_at' => now()]);
+        Todo::factory()->for($this->case)->create(['title' => '入居後の様子を聞く', 'due_date' => '2028-01-15']);
+
+        $change(CaseStatus::Applying);
+
+        $this->assertSame(['入居後の様子を聞く 2028-01-10', '入居後の様子を聞く 2028-01-15'], $this->todos());
     }
 
     // 2件つくる「契約」では、終わったものだけを、もう一度つくる
