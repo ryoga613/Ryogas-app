@@ -2,17 +2,14 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Commands\Concerns\PurgesOneByOne;
 use App\Enums\CompanyStatus;
 use App\Enums\UserStatus;
 use App\Models\Company;
 use App\Models\User;
 use Carbon\CarbonImmutable;
-use Closure;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
-use Throwable;
 
 /**
  * 最後に確認メールを送ってから7日たっても、メールアドレスの確認が済まない登録を消す（毎日1回。routes/console.php）。
@@ -28,6 +25,8 @@ use Throwable;
  */
 class PurgeUnverifiedRegistrations extends Command
 {
+    use PurgesOneByOne;
+
     private const DAYS = 7;
 
     /** @var string */
@@ -46,30 +45,6 @@ class PurgeUnverifiedRegistrations extends Command
         $this->info("未確認の登録を消しました：社員 {$members} 人、会社 {$companies} 社");
 
         return $failedMembers + $failedCompanies === 0 ? self::SUCCESS : self::FAILURE;
-    }
-
-    /**
-     * 1件ずつ消す。1件が消せなくても、ほかは消す
-     *
-     * @param  Collection<int, string>  $ids
-     * @param  Closure(string): int  $purge  消した数を返す
-     * @return array{int, int} 消した数と、失敗した数
-     */
-    private function purgeEach(Collection $ids, Closure $purge): array
-    {
-        $deleted = 0;
-        $failed = 0;
-
-        foreach ($ids as $id) {
-            try {
-                $deleted += DB::transaction(fn (): int => $purge($id));
-            } catch (Throwable $e) {
-                report($e);
-                $failed++;
-            }
-        }
-
-        return [$deleted, $failed];
     }
 
     /**

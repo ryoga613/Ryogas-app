@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\CaseStatusController;
 use App\Http\Controllers\CustomerCaseController;
+use App\Http\Controllers\DeletedCaseController;
 use App\Http\Controllers\Developer\BlockedEmailController;
 use App\Http\Controllers\Developer\CompanyController;
 use App\Http\Controllers\PendingController;
@@ -37,6 +38,12 @@ Route::middleware(['auth', 'verified', 'can-use-app', 'company-member'])->group(
     Route::put('cases/{case}', [CustomerCaseController::class, 'update'])->can('update', 'case')->name('cases.update');
     Route::post('cases/{case}/wishes', [CustomerCaseController::class, 'storeWish'])->can('update', 'case')->name('cases.wishes');
     Route::put('cases/{case}/assignees', [CustomerCaseController::class, 'updateAssignees'])->can('update', 'case')->name('cases.assignees');
+    Route::delete('cases/{case}', [CustomerCaseController::class, 'destroy'])->can('delete', 'case')->name('cases.destroy');
+
+    // 削除したお客さん。一覧に出す案件は、見てよいものだけにしぼる（CustomerCase::visibleTo）
+    Route::get('cases/deleted', [DeletedCaseController::class, 'index'])->name('cases.deleted');
+    // withTrashed：ふつうは削除した案件が 404 になるので、このルートだけ、削除した案件も探す
+    Route::post('cases/{case}/restore', [DeletedCaseController::class, 'restore'])->withTrashed()->can('restore', 'case')->name('cases.restore');
 
     // 会社の設定（管理者だけ）。だれが何をしてよいかは、can で app/Policies/UserPolicy.php に聞く
     Route::get('settings/members', [MemberController::class, 'index'])->can('viewAny', User::class)->name('settings.members');

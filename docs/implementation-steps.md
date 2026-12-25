@@ -45,7 +45,7 @@
 | 申込み URL の鍵 | `Str::random(40)`。期限は発行時刻 ＋ form\_link\_expire\_days 日 |
 | フォームの回数制限 | throttle:30,1 |
 | 急ぎ順の点数 | 期限切れ +50、連絡あり +40、今日 +30、applying・screening・contract +20、明日 +10、last\_action\_at から3日（72時間）以上 +10。`app/Support/UrgencyScore.php` の定数 |
-| 完全削除 | 削除から30日を過ぎたもの。毎日 3:00 に `cases:purge` |
+| 完全削除 | 削除から30日たったもの。毎日 3:00 に `cases:purge` |
 | 未確認の登録 | メール認証が済まないまま、最後に確認メールを送ってから7日たった社員・会社。毎日 3:30 に `registrations:purge-unverified` |
 | バックアップ | 毎日 2:00、14日分 |
 | 初期値の入居日 | 来月の1日 |
@@ -489,15 +489,18 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 15: 見られる人と削除
 
-**Files:** `app/Policies/CustomerCasePolicy.php`、`app/Actions/Cases/DeleteCustomerCase.php`、`app/Console/Commands/{PurgeDeletedCases,RestoreCase}.php`、`routes/console.php`、Test: `tests/Feature/Cases/CaseAccessTest.php`、`tests/Feature/Cases/DeleteCaseTest.php`
+**Files:** `app/Policies/CustomerCasePolicy.php`、`app/Models/CustomerCase.php`、`app/Actions/Cases/{DeleteCustomerCase,RestoreCustomerCase}.php`、`app/Http/Controllers/DeletedCaseController.php`、`app/Console/Commands/PurgeDeletedCases.php`、`app/Console/Commands/Concerns/PurgesOneByOne.php`、`resources/js/pages/cases/deleted.tsx`、`routes/{web,console}.php`、Test: `tests/Feature/Cases/DeleteCaseTest.php`
 
 **Interfaces:**
 
-- Produces: `CustomerCasePolicy::view/delete(User $u, CustomerCase $c): Response`（admin か担当者。`update` は Task 13 で作った）。案件にぶら下がる操作（やること・連絡・見積もり・申込み）はすべて案件の `update` で確かめる。`DeleteCustomerCase::handle(CustomerCase $case, User $by): void`（deleted\_by と SoftDelete、Audit `case.deleted`）。コマンド `cases:purge`（30日を過ぎたものを forceDelete、1件ごとに Audit `case.purged`（user null））、`cases:restore {id}`
-- ルート：`DELETE /cases/{case}`。スケジュール：`cases:purge` を毎日 3:00
+- Produces: `CustomerCasePolicy::view/delete/restore(User $u, CustomerCase $c): Response`（admin か担当者。`update` は Task 13 で作った）。案件にぶら下がる操作（やること・連絡・見積もり・申込み）はすべて案件の `update` で確かめる
+- `CustomerCase::visibleTo(User $user)`：見てよい案件だけにしぼる検索の部品（Policy と同じ決まり。Task 19 の一覧でも使う）
+- `DeleteCustomerCase::handle(CustomerCase $case, User $by): void`（deleted\_by と SoftDelete、Audit `case.deleted`）、`RestoreCustomerCase::handle(CustomerCase $case, User $by): bool`（Audit `case.restored`。もう戻っていたら何もせず false）
+- コマンド `cases:purge`（30日たったものを forceDelete、1件ごとに Audit `case.purged`（user null））。毎日 3:00
+- ルート：`DELETE /cases/{case}`、`GET /cases/deleted`、`POST /cases/{case}/restore`
 
-* [ ] **Step 1:** テスト：担当でない営業は 403、管理者は開ける、ほかの会社は 404。削除すると一覧から消え、URL で開くと 404。31日前に削除したものは purge で消え、やること・申込みも消え、audit\_logs は残る。29日前のものは残る。restore で戻る
-* [ ] **Step 2:** FAIL → 作る → PASS → コミット「見られる人と削除」
+* [x] **Step 1:** テスト：担当でない営業は 403、管理者は開ける、ほかの会社は 404。削除すると URL で開いても 404。一覧には見てよい案件だけが出る。戻すと、やることなども元のまま。30日たったものは purge で消え、やること・申込みも消え、audit\_logs は残る。30日たっていないものは残る
+* [x] **Step 2:** FAIL → 作る → PASS → コミット「見られる人と削除」
 
 ### Task 16: 案件詳細の画面
 
@@ -507,6 +510,7 @@ class RegisterCompanyTest extends TestCase
 
 - Produces: props：`case`（status・label・viewing\_date・has\_new\_contact）、`currentWish`、`wishes`、`assignees`、`statusHistories`、`todos`、`messages`、`applications`、`costEstimates`、`members`（担当に選べる社員）、`manualTargets`、`can`（update・delete）、`versions`（basics・wish・assignees。`CaseVersion` で作る）、`status`（session の値。`viewing-date-changed` と `case-changed` のときの文は 03 の 8章）
 - 開くたびに Audit `case.viewed`
+- ルート：`GET /cases/{case}`（`->can('view', 'case')`）。`GET /cases/deleted` より下に書く（上に書くと、`deleted` が案件の id として探されて 404 になる）
 
 * [ ] **Step 1:** テスト：`cases/show` を返し、statusHistories が新しい順、audit\_logs に case.viewed が1行。session の `status` が画面に渡る
 * [ ] **Step 2:** 画面（03 の 8章）。ステータスのシート、内見日の変更、希望条件と履歴、担当者、削除の確認。やること・連絡・初期費用・申込みの欄は一覧だけ出す（操作は後の Task でつなぐ）→ PASS、build → コミット「案件詳細の画面」
@@ -567,6 +571,7 @@ class RegisterCompanyTest extends TestCase
 
 - Consumes: `HomeQuery`、Task 17・18 のルート
 - ルート：`GET /`（`?scope=all&q=`）。行を開いたときの中身（やること・最近の連絡3件）は最初の props に入れる
+- 一覧の下に、今のホームにある「削除したお客さん」のリンクを残す
 
 * [ ] **Step 1:** テスト：`home/index` を返し、cases が田中さんから。営業が `scope=all` を送っても自分の分だけ。案件0件の会社では cases が空
 * [ ] **Step 2:** 画面（03 の 6章）→ PASS。田中さんの期限切れを完了にして並びが変わるのを目で見る。スマホの幅（375px）でも見る → コミット「ホームの画面」

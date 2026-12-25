@@ -6,6 +6,8 @@ use App\Enums\CaseStatus;
 use App\Models\Concerns\BelongsToCompany;
 use Carbon\CarbonImmutable;
 use Database\Factories\CustomerCaseFactory;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -45,6 +47,9 @@ class CustomerCase extends Model
     // 消しても deleted_at に日時を入れるだけで、行は残す（30日たったら完全削除）
     use SoftDeletes;
 
+    // 削除してから、元に戻せる日数。過ぎたら cases:purge が完全に消す
+    private const RESTORABLE_DAYS = 30;
+
     /** @var list<string> */
     protected $fillable = [
         'nickname', 'referral_source', 'memo', 'status', 'viewing_date',
@@ -60,6 +65,26 @@ class CustomerCase extends Model
             'has_new_contact' => 'boolean',
             'last_action_at' => 'immutable_datetime',
         ];
+    }
+
+    // この日時か、それより前に削除した案件は、完全に消す
+    public static function purgeLimit(): CarbonImmutable
+    {
+        return CarbonImmutable::now()->subDays(self::RESTORABLE_DAYS);
+    }
+
+    /**
+     * その人が見てよい案件だけにしぼる。管理者は会社の全部、営業は自分が担当の案件だけ（会社は BelongsToCompany がしぼる）。
+     * #[Scope] をつけると、CustomerCase::query()->visibleTo($user) のように、検索の途中で使える
+     *
+     * @param  Builder<CustomerCase>  $query
+     */
+    #[Scope]
+    protected function visibleTo(Builder $query, User $user): void
+    {
+        if (! $user->isAdmin()) {
+            $query->whereHas('assignees', fn (Builder $assignees) => $assignees->whereKey($user->id));
+        }
     }
 
     /** @return HasMany<CustomerWish, $this> */
