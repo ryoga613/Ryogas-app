@@ -3,10 +3,12 @@
 namespace Tests\Feature\Settings;
 
 use App\Actions\Members\ApproveMember;
+use App\Actions\Members\ChangeTakkenNumber;
 use App\Actions\Members\SuspendMember;
 use App\Enums\CompanyStatus;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Exceptions\TakkenNumberChangedException;
 use App\Models\AuditLog;
 use App\Models\BlockedEmail;
 use App\Models\Company;
@@ -153,7 +155,8 @@ class MemberTest extends TestCase
             }
             if ($status !== 'active') {
                 $this->putJson($this->url($member), ['role' => 'admin'])->assertUnprocessable();
-                $this->putJson($this->url($member), ['takken_number' => '大阪 第1号'])->assertUnprocessable();
+                $this->putJson($this->url($member), ['takken_number' => '大阪 第1号', 'takken_number_seen' => ''])
+                    ->assertUnprocessable()->assertJsonValidationErrorFor('member');
             }
             $this->assertSame($status, $member->refresh()->status->value);
         }
@@ -186,17 +189,72 @@ class MemberTest extends TestCase
         $this->assertSame(UserRole::Admin, $member->refresh()->role);
         $this->assertRecorded('member.role_changed', $member);
 
-        $this->put($this->url($member), ['takken_number' => ' 大阪 第012345号 '])->assertSessionHasNoErrors();
+        $this->put($this->url($member), ['takken_number' => ' 大阪 第012345号 ', 'takken_number_seen' => ''])->assertSessionHasNoErrors();
         $this->assertSame('大阪 第012345号', $member->refresh()->takken_number);
         $this->assertRecorded('member.takken_number_changed', $member);
         // 送らなかった役割は、そのまま
         $this->assertSame(UserRole::Admin, $member->role);
 
         // 空にすると、番号を消せる
-        $this->put($this->url($member), ['takken_number' => ''])->assertSessionHasNoErrors();
+        $this->put($this->url($member), ['takken_number' => '', 'takken_number_seen' => '大阪 第012345号'])->assertSessionHasNoErrors();
         $this->assertNull($member->refresh()->takken_number);
 
-        $this->put($this->url($member), ['takken_number' => str_repeat('あ', 256)])->assertSessionHasErrors('takken_number');
+        $this->put($this->url($member), ['takken_number' => str_repeat('あ', 256), 'takken_number_seen' => ''])
+            ->assertSessionHasErrors('takken_number');
+    }
+
+    // 古い画面の番号で、ほかの管理者が先に入れた番号を上書きしない
+    public function test_stale_takken_number_does_not_overwrite_newer_one(): void
+    {
+        $member = $this->member('active', ['takken_number' => '大阪 第2号']);
+        $this->actingAs($this->admin);
+
+        foreach (['', '大阪 第3号'] as $number) {
+            $this->from(self::URL)->put($this->url($member), ['takken_number' => $number, 'takken_number_seen' => '大阪 第1号'])
+                ->assertRedirect(self::URL)
+                ->assertSessionHas('status', 'takken-number-changed')
+                ->assertInertiaFlashMissing('success');
+            $this->assertSame('大阪 第2号', $member->refresh()->takken_number);
+            $this->flushSession();
+            $this->actingAs($this->admin);
+        }
+        $this->assertSame(0, AuditLog::query()->count());
+    }
+
+    // 入れたい番号がもう入っていれば（2回押したときなど）、止めずに終わる。変わっていないので、記録もしない
+    public function test_same_takken_number_is_fine_even_from_old_page(): void
+    {
+        $member = $this->member('active', ['takken_number' => '大阪 第2号']);
+
+        $this->actingAs($this->admin)
+            ->put($this->url($member), ['takken_number' => '大阪 第2号', 'takken_number_seen' => ''])
+            ->assertInertiaFlash('success', '保存しました。');
+
+        $this->assertSame(0, AuditLog::query()->count());
+    }
+
+    // 画面を開いたときの番号ではなく、保存する直前（ロックしたあと）の番号とくらべる
+    public function test_seen_takken_number_is_compared_with_the_current_one(): void
+    {
+        $member = $this->member('active');
+        $old = User::query()->findOrFail($member->id);
+        $member->update(['takken_number' => '大阪 第2号']);
+
+        $this->assertThrows(
+            fn () => app(ChangeTakkenNumber::class)->handle($this->admin, $old, '大阪 第3号', null),
+            TakkenNumberChangedException::class,
+        );
+        $this->assertSame('大阪 第2号', $member->refresh()->takken_number);
+    }
+
+    // 開いたときの番号を送らないと、くらべられないので、入力エラーにする
+    public function test_seen_takken_number_is_required(): void
+    {
+        $member = $this->member('active');
+
+        $this->actingAs($this->admin)->put($this->url($member), ['takken_number' => '大阪 第1号'])
+            ->assertSessionHasErrors('takken_number_seen');
+        $this->assertNull($member->refresh()->takken_number);
     }
 
     // 自分自身は、承認・報告・停止・再開・役割の変更ができない（管理者がいなくなるのを防ぐ）。宅建士の番号だけは入れられる
@@ -208,11 +266,11 @@ class MemberTest extends TestCase
             $this->post($this->url($this->admin, $action))->assertForbidden();
         }
         $this->put($this->url($this->admin), ['role' => 'sales'])->assertForbidden();
-        $this->put($this->url($this->admin), ['role' => 'sales', 'takken_number' => '大阪 第1号'])->assertForbidden();
+        $this->put($this->url($this->admin), ['role' => 'sales', 'takken_number' => '大阪 第1号', 'takken_number_seen' => ''])->assertForbidden();
         $this->assertSame(UserRole::Admin, $this->admin->refresh()->role);
         $this->assertNull($this->admin->takken_number);
 
-        $this->put($this->url($this->admin), ['takken_number' => '大阪 第1号'])->assertSessionHasNoErrors();
+        $this->put($this->url($this->admin), ['takken_number' => '大阪 第1号', 'takken_number_seen' => ''])->assertSessionHasNoErrors();
         $this->assertSame('大阪 第1号', $this->admin->refresh()->takken_number);
     }
 

@@ -33,7 +33,7 @@ export default function StatusDialog({ customerCase, targets }: StatusDialogProp
             // status_seen（開いたときのステータス）は、開いている間は変えない。ほかの人の変更に、サーバーが気づけるように
             form.setData({ to: '', note: '', status_seen: customerCase.status, ...viewingDatesOf(customerCase) });
         },
-        onViewingDateChanged: (page: Page) => form.setData((data) => ({ ...data, ...viewingDatesOf(page.props.case as CaseBasics) })),
+        onValueChanged: (page: Page) => form.setData((data) => ({ ...data, ...viewingDatesOf(page.props.case as CaseBasics) })),
     });
 
     return (

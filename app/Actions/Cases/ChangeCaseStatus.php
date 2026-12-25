@@ -108,10 +108,8 @@ final class ChangeCaseStatus
     {
         if ($key === 'viewing_followup') {
             $this->createAutoTodos->viewingFollowup($case, $dateBefore);
-        } elseif ($key === 'viewing_schedule') {
-            $this->createAutoTodos->viewingSchedule($case);
         } elseif ($key !== null) {
-            $this->createAutoTodos->handle($case, $key);
+            $this->createAutoTodos->createMissing($case, $key);
         }
     }
 }

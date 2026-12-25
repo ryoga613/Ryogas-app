@@ -24,7 +24,7 @@ export default function ViewingDateDialog({ customerCase }: { customerCase: Case
             form.setData(viewingDatesOf(customerCase));
         },
         // 2つとも新しくする。片方だけだと、ほかの人が入れた日付を上書きできてしまう
-        onViewingDateChanged: (page: Page) => form.setData(viewingDatesOf(page.props.case as CaseBasics)),
+        onValueChanged: (page: Page) => form.setData(viewingDatesOf(page.props.case as CaseBasics)),
     });
 
     return (

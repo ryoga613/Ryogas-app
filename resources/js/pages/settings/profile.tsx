@@ -1,5 +1,5 @@
 import { useForm, usePage } from '@inertiajs/react';
-import { FormEventHandler } from 'react';
+import { FormEventHandler, useState } from 'react';
 
 import FormField from '@/components/app/form-field';
 import ResultMessage, { type ResultMessageContent } from '@/components/app/result-message';
@@ -18,13 +18,25 @@ const statusMessages: Record<string, ResultMessageContent> = {
 
 export default function Profile({ status }: { status: string | null }) {
     const { auth } = usePage<SharedData>().props;
-    const { data, setData, patch, errors, processing } = useForm({ name: auth.user.name, email: auth.user.email });
+    const { data, setData, patch, transform, errors, processing } = useForm({ name: auth.user.name, email: auth.user.email });
+
+    // 欄を今の値にしたときのメールアドレス。ここから変えたときだけ送る
+    const [emailBefore, setEmailBefore] = useState(auth.user.email);
 
     const resend = useForm({});
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        patch(route('profile.update'));
+        // 変えていないメールアドレスは送らない（undefined の項目は届かない）。
+        // 送ると、ほかの端末でアドレスを変えたあとに、古い画面で名前だけを直したとき、前のアドレスに戻ってしまう
+        transform((values) => ({ ...values, email: values.email === emailBefore ? undefined : values.email }) as typeof values);
+        patch(route('profile.update'), {
+            onSuccess: (page) => {
+                const { email } = (page.props as unknown as SharedData).auth.user;
+                setEmailBefore(email);
+                setData('email', email);
+            },
+        });
     };
 
     return (

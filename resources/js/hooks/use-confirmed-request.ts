@@ -1,6 +1,8 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { isUnknownResult, startOwnNotice } from '@/lib/toasts';
+
 interface ConfirmedRequest {
     url: string;
     method: 'post' | 'put' | 'delete';
@@ -29,8 +31,14 @@ export function useConfirmedRequest() {
         // invalid：Inertia の画面ではない答えが返ったとき。419（時間切れ）は lib/protect-history.ts、
         // 403・404・429・500 は lib/toasts.ts が理由を知らせる。
         // 開発中の 500 などは、Inertia がエラー画面を上に重ねて出す。どちらも、ダイアログは閉じる
-        // （開いたままだと、エラー画面の下にかくれたボタンを、見えないまま押せてしまうため）
-        const stopListening = router.on('invalid', close);
+        // （開いたままだと、エラー画面の下にかくれたボタンを、見えないまま押せてしまうため）。
+        // メンテナンス中の 503 などは、閉じずに、onFinish で理由を出す
+        const stopListening = router.on('invalid', (event) => {
+            if (!isUnknownResult(event.detail.response)) {
+                close();
+            }
+        });
+        const endOwnNotice = startOwnNotice();
 
         router.visit(url, {
             method,
@@ -44,6 +52,7 @@ export function useConfirmedRequest() {
             onError: close,
             onFinish: () => {
                 stopListening();
+                endOwnNotice();
                 setProcessing(false);
                 if (!answered) {
                     setError('結果を確かめられませんでした。画面を開き直して、今の状態を確かめてください。');

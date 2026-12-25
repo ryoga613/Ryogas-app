@@ -59,7 +59,7 @@ final class SetViewingDate
     private function askToScheduleAgain(CustomerCase $case): void
     {
         if ($case->status === CaseStatus::Viewing) {
-            $this->createAutoTodos->viewingSchedule($case);
+            $this->createAutoTodos->createMissing($case, 'viewing_schedule');
         }
     }
 }

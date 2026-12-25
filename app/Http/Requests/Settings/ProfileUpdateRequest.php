@@ -24,7 +24,9 @@ class ProfileUpdateRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
 
+            // sometimes：届いたときだけ確かめる。画面は、メールアドレスを変えたときだけ送ってくる
             'email' => [
+                'sometimes',
                 'required',
                 'string',
                 'email',

@@ -1,7 +1,13 @@
+import { useEffect } from 'react';
 import { Toaster as Sonner } from 'sonner';
+
+import { showKeptFailureToast } from '@/lib/toasts';
 
 // トースト（画面の下に短く出る知らせ）を出す場所。app.tsx に1つだけ置き、toast.success('…') などで出す
 export function Toaster() {
+    // 前のページで残した知らせを出す。ここより早いと、出す場所がまだなくて、消えてしまう
+    useEffect(showKeptFailureToast, []);
+
     return (
         <Sonner
             position="bottom-center"

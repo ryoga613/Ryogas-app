@@ -24,6 +24,8 @@ class UpdateMemberRequest extends FormRequest
         return [
             'role' => ['sometimes', 'required', Rule::enum(UserRole::class)],
             'takken_number' => ['sometimes', 'nullable', 'string', 'max:255'],
+            // 画面を開いたときの番号。まだなかったときは空で届くので、present（空でもよいが、項目は必ずある）で確かめる
+            'takken_number_seen' => ['present_with:takken_number', 'nullable', 'string'],
         ];
     }
 

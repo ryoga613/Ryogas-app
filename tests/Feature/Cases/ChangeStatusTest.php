@@ -389,6 +389,33 @@ class ChangeStatusTest extends TestCase
         ];
     }
 
+    // ステータスを行き来しても、終わっていない同じやることは増やさない。期限も、はじめに決めたまま
+    public function test_open_todo_is_not_duplicated_when_status_comes_back(): void
+    {
+        foreach ([CaseStatus::Hearing, CaseStatus::Proposal, CaseStatus::Hearing, CaseStatus::Proposal] as $to) {
+            app(ChangeCaseStatus::class)->handle($this->case->refresh(), $to, $this->sales);
+            $this->travel(1)->days();
+        }
+
+        $this->assertSame(['希望条件を聞く 2027-12-11', '物件を提案して初期費用の概算を送る 2027-12-13'], $this->todos());
+    }
+
+    // 2件つくる「契約」では、終わったものだけを、もう一度つくる
+    public function test_only_finished_todo_is_created_again(): void
+    {
+        $this->case->update(['status' => CaseStatus::Screening]);
+        $change = fn (CaseStatus $to) => app(ChangeCaseStatus::class)->handle($this->case->refresh(), $to, $this->sales);
+
+        $change(CaseStatus::Contract);
+        $this->case->todos()->where('title', '初期費用を確定して送る')->sole()->update(['completed_at' => now()]);
+        $change(CaseStatus::Screening);
+        $change(CaseStatus::Contract);
+
+        $titles = $this->case->openTodos()->where('auto_key', TodoKey::Contract)->pluck('title')->sort()->values()->all();
+        $this->assertSame(['初期費用を確定して送る', '重要事項説明の日程を決める'], $titles);
+        $this->assertSame(3, $this->case->todos()->where('auto_key', TodoKey::Contract)->count());
+    }
+
     // 審査に落ちて物件提案に戻すとき（Task 31）は、いつもの「物件を提案して…」ではなく、別のやることを入れる
     public function test_going_back_with_another_todo_and_note(): void
     {
