@@ -458,7 +458,7 @@ class RegisterCompanyTest extends TestCase
   - `ChangeCaseStatus::handle(CustomerCase $case, CaseStatus $to, ?User $by, ?string $note = null, ?string $todoKey = null, ?CarbonImmutable $viewingDate = null, ?CarbonImmutable $viewingDateSeen = null, ?CaseStatus $statusSeen = null): bool`：変えたら true、今と同じなら何もせず false。履歴を1行、last\_action\_at 今、Audit `case.status_changed`。自動のやることは `$todoKey` があればそのキー、なければ to に合わせて：hearing→hearing、proposal→proposal、viewing→（内見日があれば viewing\_followup、なければ viewing\_schedule）、screening→screening、contract→contract、moved\_in→moved\_in、applying→なし。viewing のとき `$viewingDate` を viewing\_date に入れる（空なら、前の内見日も空にし、`removeViewingFollowup()` を呼ぶ。画面では、今の内見日が今日以降なら、最初から入れておく）。viewing のとき、画面を開いたときの内見日（`$viewingDateSeen`）が、ロックして読み直した今の内見日とちがえば、何も変えずに `ViewingDateChangedException`（入れる日付が今と同じなら進める）。Task 28・31 も使う。同時に押されたとき、申込みなど案件にひもづく行を先に足すと、お互いを待ち合って片方がエラーになる（デッドロック）。使う側は、同じトランザクションの最初に案件を `lockForUpdate()` する
   - `SetViewingDate::handle(CustomerCase $case, User $by, ?CarbonImmutable $date, ?CarbonImmutable $seen): bool`：内見日を変えたら true、同じ日付なら何もせず false。`$seen`（画面を開いたときの内見日）が今とちがえば `ViewingDateChangedException`。新しい日付が入ったら `viewingFollowup()`（下）を呼ぶ。空になったら `removeViewingFollowup()`（下）を呼び、「内見」の案件なら `createMissing()`（下）を呼ぶ。Audit `case.updated` と `touchLastAction()`
   - `CreateAutoTodos::viewingFollowup(CustomerCase $case, ?CarbonImmutable $dateBefore): void`：変える前の内見日（`$dateBefore`）が今日以降なら、終わっていない viewing\_followup の期限を動かす。過ぎているか、なければ作る（内見が延びたり、内見日を先に入れてから「内見」に進めたりしても2件にならないように）。同じ日付のままなら、過ぎていても同じ内見として扱い、完了済みなら作らない。上の2つが使う
-  - `CreateAutoTodos::createMissing(CustomerCase $case, string $key): void`：そのキーのやることのうち、終わっていない同じ文言のものがなければ作る（ステータスを行き来しても増えないように）。上の2つが使う。いつも足す `handle()` は、申込みごとに要るやること（Task 28〜30）で使う
+  - `CreateAutoTodos::createMissing(CustomerCase $case, string $key): void`：そのキーのやることのうち、終わっていない同じ文言のものがなければ作る（ステータスを行き来しても増えないように）。上の2つが使う。いつも足す `handle()` は、案件の登録（Task 12）と、申込みごとに要るやること（Task 28〜30）で使う
   - `CreateAutoTodos::removeViewingFollowup(CustomerCase $case, ?CarbonImmutable $dateBefore): void`：内見日が空になったとき、終わっていない viewing\_followup を消す。変える前の内見日が過ぎていたら（もう終わった内見）、残す。上の2つが使う
   - `CustomerCasePolicy::update(User $user, CustomerCase $case): Response`：管理者か担当者。担当でない営業は 403、ほかの会社は 404（このルートで要るので、Task 15 から先に持ってきた）
 - ルート：`PUT /cases/{case}/status`（to は manualTargets だけ、status\_seen（画面を開いたときのステータス。今とちがえば `CaseChangedException`。選んだものがもう今のステータスなら止めない）、note、viewing\_date、viewing\_date\_seen。もう「内見」だったときは、内見日だけを `SetViewingDate` で保存する（空なら何もしない）。`ViewingDateChangedException` なら、例外が自分で `status` に `viewing-date-changed` を入れて元の画面に戻す）、`PUT /cases/{case}/viewing-date`（viewing\_date、viewing\_date\_seen。どちらも必ず送る。空でもよい）
@@ -791,7 +791,7 @@ class InitialCostCalculatorTest extends TestCase
 
 **Interfaces:**
 
-- Consumes: `ChangeCaseStatus`（最初に案件を `lockForUpdate()` する。理由は Task 13）。先に手で物件提案に戻されていると false が返り、やること「別の物件を提案する」が入らないので、そのときは `CreateAutoTodos::handle($case, 'rejected')` を呼ぶ
+- Consumes: `ChangeCaseStatus`（最初に案件を `lockForUpdate()` する。理由は Task 13）。先に手で物件提案に戻されていると false が返り、やること「別の物件を提案する」が入らないので、そのときは `CreateAutoTodos::createMissing($case, 'rejected')` を呼ぶ。作る前に決めること：結果を入れたら、終わっていない「審査結果を確認する」を完了にするか（残したままだと、次の申込みで審査に進んだときに増えず、前の期限のままになる）
 - Produces: `RecordScreeningResult::handle(Application $app, bool $approved, User $by, ?string $note = null): void`（sent のときだけ。ほかは 422）
 - ルート：`POST /applications/{application}/result`（approved: bool、note）
 

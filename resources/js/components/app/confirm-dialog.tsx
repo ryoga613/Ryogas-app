@@ -44,14 +44,15 @@ export default function ConfirmDialog({
     const returnFocus = useReturnFocus(returnFocusTo);
     const openedAt = useRef(0);
 
+    // title も見るのは、開いたまま、次の確認に中身が替わることがあるため（承認の画面の「知らない人として報告」）
     useEffect(() => {
         if (open) {
             openedAt.current = Date.now();
         }
-    }, [open]);
+    }, [open, title]);
 
     // スマホでは、開くときに押したボタンと同じ場所に、実行するボタンが出ることがある。
-    // すばやく2回押した人が、読まないまま実行しないように、開いてから0.5秒は何もしない
+    // すばやく2回押した人が、読まないまま実行しないように、開いてから（中身が替わってから）0.5秒は何もしない
     const runIfRead = (action: () => void) => {
         if (Date.now() - openedAt.current >= 500) {
             action();

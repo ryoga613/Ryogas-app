@@ -6,7 +6,7 @@ import ResultMessage, { type ResultMessageContent } from '@/components/app/resul
 import SubmitButton from '@/components/app/submit-button';
 import { Button } from '@/components/ui/button';
 import SettingsLayout from '@/layouts/settings/layout';
-import { type SharedData } from '@/types';
+import { type SharedData, type User } from '@/types';
 
 const statusMessages: Record<string, ResultMessageContent> = {
     'verification-link-sent': { text: '確認メールをもう一度送りました。', isError: false },
@@ -32,9 +32,12 @@ export default function Profile({ status }: { status: string | null }) {
         transform((values) => ({ ...values, email: values.email === emailBefore ? undefined : values.email }) as typeof values);
         patch(route('profile.update'), {
             onSuccess: (page) => {
-                const { email } = (page.props as unknown as SharedData).auth.user;
-                setEmailBefore(email);
-                setData('email', email);
+                // 停止されたときなどは、保存されずにログイン画面が届き、user は空になる
+                const user = (page.props as unknown as { auth: { user: User | null } }).auth.user;
+                if (user !== null) {
+                    setEmailBefore(user.email);
+                    setData('email', user.email);
+                }
             },
         });
     };
