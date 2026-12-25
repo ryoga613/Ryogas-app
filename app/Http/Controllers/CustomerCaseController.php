@@ -33,8 +33,8 @@ class CustomerCaseController extends Controller
                 ->sortByDesc(fn (User $member): bool => $member->is($user))
                 ->map(fn (User $member): array => ['id' => $member->id, 'name' => $member->name])
                 ->values(),
-            // 営業は自分を担当から外せない（StoreCustomerCaseRequest でも止める）
-            'canRemoveSelf' => $user->isAdmin(),
+            // 担当でなくても見られるか。営業が自分を担当から外したとき、画面で「見られなくなる」と伝えるために使う
+            'canSeeAllCases' => $user->isAdmin(),
         ]);
     }
 
@@ -42,9 +42,11 @@ class CustomerCaseController extends Controller
     {
         $case = $createCase->handle($user, $request->validated());
 
-        Inertia::flash('success', "{$case->nickname}を登録しました");
+        // 営業が、自分を担当に入れずに登録したら、この案件は見られない
+        $canSee = $user->isAdmin() || in_array($user->id, $request->validated('assignee_ids'), true);
+        Inertia::flash('success', "{$case->nickname}を登録しました".($canSee ? '' : '。自分は担当ではないので、この案件は見られません。'));
 
-        // 案件詳細の画面（Task 16）ができたら、そちらへ移す
+        // 案件詳細の画面（Task 16）ができたら、そちらへ移す。見られない人は、403 にならないように、ホームのままにする
         return redirect()->route('dashboard');
     }
 

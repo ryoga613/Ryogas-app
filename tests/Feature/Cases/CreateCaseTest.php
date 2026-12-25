@@ -50,10 +50,10 @@ class CreateCaseTest extends TestCase
                     ['id' => $this->admin->id, 'name' => '渡辺'],
                     ['id' => $this->sales->id, 'name' => '佐藤'],
                 ])
-                ->where('canRemoveSelf', true));
+                ->where('canSeeAllCases', true));
 
         $this->actingAs($this->sales)->get('/cases/create')
-            ->assertInertia(fn (Assert $page) => $page->where('members.0.id', $this->sales->id)->where('canRemoveSelf', false));
+            ->assertInertia(fn (Assert $page) => $page->where('members.0.id', $this->sales->id)->where('canSeeAllCases', false));
     }
 
     public function test_registering_creates_everything(): void
@@ -210,21 +210,33 @@ class CreateCaseTest extends TestCase
         $this->assertSame([85000, 85000], CustomerWish::query()->pluck('budget')->all());
     }
 
-    // 営業は、自分の担当の案件しか見られない。自分を外すと、登録した直後に自分が見られなくなるので止める
-    public function test_sales_cannot_remove_themselves(): void
+    // 営業も、自分を外して、ほかの人に任せられる。登録した案件を自分は見られないので、そのことも知らせる
+    public function test_sales_can_register_a_case_for_others(): void
     {
         $this->store(['assignee_ids' => [$this->admin->id], 'primary_assignee_id' => $this->admin->id])
-            ->assertSessionHasErrors(['assignee_ids' => '自分を担当から外すことはできません。']);
-        $this->assertDatabaseCount('customer_cases', 0);
+            ->assertRedirect(route('dashboard', absolute: false))->assertSessionHasNoErrors()
+            ->assertInertiaFlash('success', '田中さんを登録しました。自分は担当ではないので、この案件は見られません。');
+
+        $this->assertSame([$this->admin->id], CustomerCase::query()->sole()->assignees()->pluck('users.id')->all());
     }
 
-    // 管理者は全部の案件を見られるので、営業だけに任せて登録できる
+    // 管理者は、担当でなくても全部の案件を見られるので、知らせはふつうの文
     public function test_admin_can_register_a_case_for_others(): void
     {
-        $this->store([], $this->admin)->assertSessionHasNoErrors();
+        $this->store([], $this->admin)->assertSessionHasNoErrors()->assertInertiaFlash('success', '田中さんを登録しました');
 
         $case = CustomerCase::query()->sole();
         $this->assertSame([$this->sales->id], $case->assignees()->pluck('users.id')->all());
+    }
+
+    // 自分を外せても、担当者は必ずだれかがついている
+    public function test_nobody_can_register_a_case_without_assignees(): void
+    {
+        foreach ([$this->sales, $this->admin] as $user) {
+            $this->store(['assignee_ids' => [], 'primary_assignee_id' => null], $user)
+                ->assertSessionHasErrors(['assignee_ids' => '担当者を1人以上選んでください。']);
+        }
+        $this->assertDatabaseCount('customer_cases', 0);
     }
 
     // 画面にない項目を足して送っても、会社やステータスは変えられない

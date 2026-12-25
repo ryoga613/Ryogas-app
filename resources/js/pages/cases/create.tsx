@@ -20,7 +20,7 @@ const referralSources = ['SUUMO', "HOME'S", '紹介', '来店', 'その他'];
 // 「assignee_ids.0」のような、何番目かのついたエラーの名前から、欄の名前だけを取り出す
 const fieldNameOf = (errorKey: string) => errorKey.split('.')[0];
 
-export default function CreateCase({ members, canRemoveSelf }: { members: Member[]; canRemoveSelf: boolean }) {
+export default function CreateCase({ members, canSeeAllCases }: { members: Member[]; canSeeAllCases: boolean }) {
     const { auth } = usePage<SharedData>().props;
     const { data, setData, post, transform, processing, errors, clearErrors } = useForm({
         nickname: '',
@@ -117,7 +117,6 @@ export default function CreateCase({ members, canRemoveSelf }: { members: Member
                         <ul className="bg-card divide-y rounded-md border">
                             {members.map((member) => {
                                 const isAssigned = assigneeIds.includes(member.id);
-                                const isLocked = isAssigned && member.id === auth.user.id && !canRemoveSelf;
 
                                 return (
                                     <li key={member.id} className="flex items-center">
@@ -126,7 +125,6 @@ export default function CreateCase({ members, canRemoveSelf }: { members: Member
                                                 type="checkbox"
                                                 name="assignee_ids"
                                                 checked={isAssigned}
-                                                disabled={isLocked}
                                                 onChange={(e) => toggleAssignee(member.id, e.target.checked)}
                                                 className="accent-primary focus-visible:ring-ring size-5 shrink-0 outline-hidden focus-visible:ring-[3px]"
                                             />
@@ -152,6 +150,12 @@ export default function CreateCase({ members, canRemoveSelf }: { members: Member
                                 );
                             })}
                         </ul>
+                        {/* role="status"：中の文が変わると、読み上げソフトが読んでくれる。そのために、文がないときも枠は置いておく */}
+                        <div role="status">
+                            {!canSeeAllCases && !assigneeIds.includes(auth.user.id) && (
+                                <p className="mt-2 text-[15px]">自分を外すと、登録したあと、この案件は見られません。</p>
+                            )}
+                        </div>
                         <InputError id="assignees-error" role="alert" className="mt-2" message={assigneeError} />
                     </fieldset>
 

@@ -434,9 +434,9 @@ class RegisterCompanyTest extends TestCase
   - `CreateCustomerCase::handle(User $by, array $data): CustomerCase`
 - ルート：`GET /cases/create`、`POST /cases`
 
-入力チェック：nickname 必須・50文字まで、referral\_source 50文字まで、assignee\_ids 必須で1人以上・同じ会社の active な社員、primary\_assignee\_id 必須で assignee\_ids の中、budget 0〜10,000,000 の整数、area・layout・move\_in\_timing 255文字まで、must\_haves・memo 2,000文字まで。営業は自分を外せない（管理者は外せる）。
+入力チェック：nickname 必須・50文字まで、referral\_source 50文字まで、assignee\_ids 必須で1人以上・同じ会社の active な社員、primary\_assignee\_id 必須で assignee\_ids の中、budget 0〜10,000,000 の整数、area・layout・move\_in\_timing 255文字まで、must\_haves・memo 2,000文字まで。営業も自分を外せる（0人にはできない）。
 
-登録したあとは案件詳細へ移す。案件詳細は Task 16 で作るので、それまではホームへ戻す（Task 16 で `CustomerCaseController::store` の行き先を直す）。
+登録したあとは案件詳細へ移す。案件詳細は Task 16 で作るので、それまではホームへ戻す（Task 16 で `CustomerCaseController::store` の行き先を直す）。自分を担当に入れずに登録した営業は、案件詳細を見られず 403 になるので、Task 16 のあともホームへ移す。
 
 1つのトランザクションで：案件（hearing、last\_action\_at 今）、担当者、希望条件（どれか入っていれば）、履歴（from null → hearing）、自動のやること `hearing`、Audit `case.created`。
 

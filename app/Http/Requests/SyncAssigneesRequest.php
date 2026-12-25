@@ -8,7 +8,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
-// 担当者を替えるときの入力チェック。登録のときとちがい、営業も自分を外せる（ほかの人に引き継ぐため）
+// 担当者を替えるときの入力チェック。営業も、ほかの人に引き継いで自分を外せる
 class SyncAssigneesRequest extends FormRequest
 {
     // messages() は下で書き直すので、部品のほうは caseMessages という名前で使う
