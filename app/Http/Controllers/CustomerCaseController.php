@@ -2,9 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Cases\AddCustomerWish;
 use App\Actions\Cases\CreateCustomerCase;
+use App\Actions\Cases\SyncAssignees;
+use App\Actions\Cases\UpdateCaseBasics;
 use App\Enums\UserStatus;
+use App\Http\Requests\AddCustomerWishRequest;
 use App\Http\Requests\StoreCustomerCaseRequest;
+use App\Http\Requests\SyncAssigneesRequest;
+use App\Http\Requests\UpdateCaseBasicsRequest;
+use App\Models\CustomerCase;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -39,5 +46,46 @@ class CustomerCaseController extends Controller
 
         // 案件詳細の画面（Task 16）ができたら、そちらへ移す
         return redirect()->route('dashboard');
+    }
+
+    // 下の3つは、登録したあとに直す。だれが直してよいかは、ルートの ->can(...) と CustomerCasePolicy で確かめる。
+    // ほかの人が先に変えていたら、CaseChangedException が「case-changed」を持って元の画面に戻す
+
+    public function update(UpdateCaseBasicsRequest $request, CustomerCase $case, #[CurrentUser] User $user, UpdateCaseBasics $updateBasics): RedirectResponse
+    {
+        /** @var array{nickname: string, referral_source: string|null, memo: string|null} $data */
+        $data = $request->safe()->only(['nickname', 'referral_source', 'memo']);
+        $updateBasics->handle($case, $user, $data, $request->validated('version'));
+
+        Inertia::flash('success', '基本情報を保存しました。');
+
+        return back();
+    }
+
+    public function storeWish(AddCustomerWishRequest $request, CustomerCase $case, #[CurrentUser] User $user, AddCustomerWish $addWish): RedirectResponse
+    {
+        $addWish->handle($case, $user, $request->safe()->except('version'), $request->validated('version'));
+
+        Inertia::flash('success', '希望条件を保存しました。');
+
+        return back();
+    }
+
+    public function updateAssignees(SyncAssigneesRequest $request, CustomerCase $case, #[CurrentUser] User $user, SyncAssignees $syncAssignees): RedirectResponse
+    {
+        /** @var list<string> $userIds */
+        $userIds = array_values($request->validated('assignee_ids'));
+        $syncAssignees->handle($case, $user, $userIds, $request->validated('primary_assignee_id'), $request->validated('version'));
+
+        // 営業が自分を外したら、もうこの案件を見られない。案件の画面に戻すと 403 になるので、ホームへ移す
+        if (! $user->isAdmin() && ! in_array($user->id, $userIds, true)) {
+            Inertia::flash('success', '担当者を保存しました。担当から外れたので、この案件は見られなくなりました。');
+
+            return redirect()->route('dashboard');
+        }
+
+        Inertia::flash('success', '担当者を保存しました。');
+
+        return back();
     }
 }

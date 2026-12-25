@@ -34,6 +34,9 @@ Route::middleware(['auth', 'verified', 'can-use-app', 'company-member'])->group(
     // 案件を変える。だれが変えてよいか（管理者と担当者）は、can で app/Policies/CustomerCasePolicy.php に聞く
     Route::put('cases/{case}/status', [CaseStatusController::class, 'update'])->can('update', 'case')->name('cases.status');
     Route::put('cases/{case}/viewing-date', [CaseStatusController::class, 'updateViewingDate'])->can('update', 'case')->name('cases.viewing-date');
+    Route::put('cases/{case}', [CustomerCaseController::class, 'update'])->can('update', 'case')->name('cases.update');
+    Route::post('cases/{case}/wishes', [CustomerCaseController::class, 'storeWish'])->can('update', 'case')->name('cases.wishes');
+    Route::put('cases/{case}/assignees', [CustomerCaseController::class, 'updateAssignees'])->can('update', 'case')->name('cases.assignees');
 
     // 会社の設定（管理者だけ）。だれが何をしてよいかは、can で app/Policies/UserPolicy.php に聞く
     Route::get('settings/members', [MemberController::class, 'index'])->can('viewAny', User::class)->name('settings.members');
