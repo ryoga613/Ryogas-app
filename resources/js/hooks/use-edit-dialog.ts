@@ -46,9 +46,22 @@ export function useEditDialog({ onOpen, onViewingDateChanged, onError }: UseEdit
         const form = event.currentTarget;
         // サーバーから答えが返ったか。通信が切れたときは、false のまま onFinish が呼ばれる
         let answered = false;
-        // invalid：403・404・429・500 など。理由は lib/toasts.ts がトーストで知らせる。入力した内容が消えないように、開いたままにする
-        const stopListening = router.on('invalid', () => {
-            answered = true;
+        // invalid：Inertia の画面ではない答えが返ったとき。入力した内容が消えないように、できるだけ開いたままにする
+        const stopListening = router.on('invalid', (event) => {
+            const { status, headers } = event.detail.response;
+
+            if (headers['x-show-as-toast'] === 'true' || status === 419) {
+                // 理由は lib/toasts.ts と lib/protect-history.ts が、トーストで知らせる
+                answered = true;
+            } else if (status === 500) {
+                // 開発中の 500 は、原因を調べられるように、Inertia がエラー画面を上に重ねて出す。
+                // ダイアログが開いたままだと、そのエラー画面を押せないので閉じる
+                answered = true;
+                setOpen(false);
+            } else {
+                // メンテナンス中の 503 など。エラー画面は出さない。answered が false のままなので、onFinish が理由を出す
+                event.preventDefault();
+            }
         });
         setNotice(null);
 

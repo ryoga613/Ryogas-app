@@ -46,6 +46,13 @@ export default function EditDialog({
                 aria-describedby={undefined}
                 // 外側やトーストを押しただけで閉じて、入力した内容が消えないようにする
                 onInteractOutside={(event) => event.preventDefault()}
+                // 日本語の変換を取り消す Esc では閉じない。閉じると、書いた文章が全部消えてしまう。
+                // 229 は「日本語入力が使っているキー」の番号。Safari は isComposing だけだと見のがすことがある
+                onEscapeKeyDown={(event) => {
+                    if (event.isComposing || event.keyCode === 229) {
+                        event.preventDefault();
+                    }
+                }}
                 {...returnFocus}
             >
                 <DialogTitle className="pr-6 leading-normal [overflow-wrap:anywhere]">{title}</DialogTitle>
