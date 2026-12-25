@@ -15,7 +15,8 @@ interface StatusDialogProps {
     targets: StatusOption[];
 }
 
-// 「内見」に進めるときに使う、2つの内見日。片方だけ新しくすると、ほかの人が入れた日付を上書きできてしまうので、必ずいっしょに入れる
+// 「内見」に進めるときに使う、2つの内見日。片方だけ新しくすると、ほかの人が入れた日付を上書きできてしまうので、必ずいっしょに入れる。
+// 過ぎた内見日は、前の内見のものなので、欄には入れない（viewing_date_input が空で届く）
 const viewingDatesOf = (customerCase: CaseBasics) => ({
     viewing_date: customerCase.viewing_date_input ?? '',
     viewing_date_seen: customerCase.viewing_date_seen ?? '',
@@ -33,7 +34,12 @@ export default function StatusDialog({ customerCase, targets }: StatusDialogProp
             // status_seen（開いたときのステータス）は、開いている間は変えない。ほかの人の変更に、サーバーが気づけるように
             form.setData({ to: '', note: '', status_seen: customerCase.status, ...viewingDatesOf(customerCase) });
         },
-        onViewingDateChanged: (page: Page) => form.setData((data) => ({ ...data, ...viewingDatesOf(page.props.case as CaseBasics) })),
+        // ほかの人が内見日を変えていたときは、過ぎた日付でも欄に入れる。
+        // 空のままだと、何が入ったのか見えず、もう一度押しただけで、その日付を消してしまう
+        onValueChanged: (page: Page) => {
+            const viewingDate = (page.props.case as CaseBasics).viewing_date_seen ?? '';
+            form.setData((data) => ({ ...data, viewing_date: viewingDate, viewing_date_seen: viewingDate }));
+        },
     });
 
     return (

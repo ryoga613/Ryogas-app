@@ -4,10 +4,9 @@ import { useRef, useState } from 'react';
 import ConfirmActionButton from '@/components/app/confirm-action-button';
 import ConfirmDialog from '@/components/app/confirm-dialog';
 import ResultMessage, { type ResultMessageContent } from '@/components/app/result-message';
+import TakkenNumberDialog from '@/components/app/takken-number-dialog';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useConfirmedRequest } from '@/hooks/use-confirmed-request';
 import AppLayout from '@/layouts/app-layout';
@@ -178,48 +177,6 @@ function RoleSelect({ member }: { member: Member }) {
     );
 }
 
-// 宅建士の登録番号の「編集」
-function TakkenNumberButton({ member }: { member: Member }) {
-    const { open, changeOpen, processing, error, send } = useConfirmedRequest();
-    const [number, setNumber] = useState('');
-    const inputId = `takken-${member.id}`;
-
-    const start = () => {
-        setNumber(member.takken_number ?? '');
-        changeOpen(true);
-    };
-    const save = () => send({ url: route('settings.members.update', member.id), method: 'put', data: { takken_number: number } });
-
-    return (
-        <>
-            <Button size="sm" variant="ghost" onClick={start}>
-                編集
-            </Button>
-            <ConfirmDialog
-                open={open}
-                onOpenChange={changeOpen}
-                title={`${member.name}さんの宅建士の登録番号`}
-                body="空にして保存すると、番号を消します。"
-                processing={processing}
-                error={error}
-                buttons={[{ label: '保存する', onClick: save }]}
-            >
-                <div className="grid gap-2">
-                    <Label htmlFor={inputId}>登録番号</Label>
-                    <Input
-                        id={inputId}
-                        value={number}
-                        maxLength={255}
-                        disabled={processing}
-                        placeholder="大阪 第012345号"
-                        onChange={(e) => setNumber(e.target.value)}
-                    />
-                </div>
-            </ConfirmDialog>
-        </>
-    );
-}
-
 function MemberName({ member }: { member: Member }) {
     return (
         <div className="min-w-0">
@@ -241,7 +198,7 @@ export default function Members({ applicants, members, suspended, joinCode, stat
     const breadcrumbs: BreadcrumbItem[] = [{ title: '社員', href: route('settings.members') }];
     const { errors } = usePage().props;
     // 「この人は承認待ちではありません」など、操作できなかったときの文
-    const error = errors.member ?? errors.role ?? errors.takken_number;
+    const error = errors.member ?? errors.role;
     const message = error ? { text: error, isError: true } : status ? (messages[status] ?? null) : null;
 
     return (
@@ -289,7 +246,7 @@ export default function Members({ applicants, members, suspended, joinCode, stat
                                 <MemberName member={member} />
                                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                                     {member.is_me ? <span className="px-3">{roleLabels[member.role]}</span> : <RoleSelect member={member} />}
-                                    <TakkenNumberButton member={member} />
+                                    <TakkenNumberDialog member={member} />
                                     {!member.is_me && (
                                         <ConfirmActionButton
                                             label="停止する"

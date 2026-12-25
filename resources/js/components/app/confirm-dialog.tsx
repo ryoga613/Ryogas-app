@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { useReturnFocus } from '@/hooks/use-return-focus';
@@ -20,7 +22,7 @@ interface ConfirmDialogProps {
     processing?: boolean;
     // 送れなかったときに、ダイアログの中に出す文
     error?: string | null;
-    // 文とボタンの間に置くもの（役割を選ぶラジオボタンや、入力欄など）
+    // 文とボタンの間に置くもの（役割を選ぶラジオボタンなど）。文字の入力欄があるときは、EditDialog を使う
     children?: React.ReactNode;
     // 閉じたあとに選ばれるもの。省くと、開く前に選ばれていたもの（押したボタン）にもどす。
     // 選択肢を選んで開くときは、その選択肢がもう画面にないので、ここで渡す
@@ -40,6 +42,22 @@ export default function ConfirmDialog({
     returnFocusTo,
 }: ConfirmDialogProps) {
     const returnFocus = useReturnFocus(returnFocusTo);
+    const openedAt = useRef(0);
+
+    // title も見るのは、開いたまま、次の確認に中身が替わることがあるため（承認の画面の「知らない人として報告」）
+    useEffect(() => {
+        if (open) {
+            openedAt.current = Date.now();
+        }
+    }, [open, title]);
+
+    // スマホでは、開くときに押したボタンと同じ場所に、実行するボタンが出ることがある。
+    // すばやく2回押した人が、読まないまま実行しないように、開いてから（中身が替わってから）0.5秒は何もしない
+    const runIfRead = (action: () => void) => {
+        if (Date.now() - openedAt.current >= 500) {
+            action();
+        }
+    };
 
     return (
         <Dialog open={open} onOpenChange={(next) => !processing && onOpenChange(next)}>
@@ -72,7 +90,7 @@ export default function ConfirmDialog({
                         </Button>
                     </DialogClose>
                     {buttons.map((button) => (
-                        <Button key={button.label} variant={button.variant} disabled={processing} onClick={button.onClick}>
+                        <Button key={button.label} variant={button.variant} disabled={processing} onClick={() => runIfRead(button.onClick)}>
                             {button.label}
                         </Button>
                     ))}

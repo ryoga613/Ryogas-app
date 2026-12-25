@@ -106,7 +106,7 @@ class MemberController extends Controller
             $changeRole->handle($admin, $user, $role);
         }
         if ($request->has('takken_number')) {
-            $changeTakkenNumber->handle($admin, $user, $request->validated('takken_number'));
+            $changeTakkenNumber->handle($admin, $user, $request->validated('takken_number'), $request->validated('takken_number_seen'));
         }
 
         return $this->backToList('保存しました。');

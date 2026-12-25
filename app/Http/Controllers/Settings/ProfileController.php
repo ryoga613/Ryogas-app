@@ -29,13 +29,14 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request, #[CurrentUser] User $user, ChangeEmail $changeEmail): RedirectResponse
     {
-        ['name' => $name, 'email' => $email] = $request->validated();
+        // メールアドレスは、変えたときだけ届く。いつも送ると、古い画面で名前だけを直したときに、前のアドレスに戻ってしまう
+        $email = $request->validated('email', $user->email);
 
         // メールアドレスを先に変える。ほかの人とかぶって止まったときに、名前だけが変わらないように
         $emailChanged = $email !== $user->email;
         $mailSent = $emailChanged && $changeEmail->handle($user, $email);
 
-        $user->update(['name' => $name]);
+        $user->update(['name' => $request->validated('name')]);
 
         if ($emailChanged && ! $mailSent) {
             // 消えるトーストでは見落とすので、画面の中に出す（文は settings/profile.tsx にある）

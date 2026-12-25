@@ -21,15 +21,7 @@ final class CreateAutoTodos
      */
     public function handle(CustomerCase $case, string $key): Collection
     {
-        $rule = $this->rule($key);
-        $dueDate = $this->dueDate($case, $rule);
-
-        return collect($rule['titles'])->map(fn (string $title): Todo => $case->todos()->create([
-            'title' => $title,
-            'due_date' => $dueDate,
-            'source' => $key === 'form_submitted' ? TodoSource::Form : TodoSource::Auto,
-            'auto_key' => $rule['auto_key'],
-        ]));
+        return $this->create($case, $key, $this->rule($key)['titles']);
     }
 
     /**
@@ -71,12 +63,45 @@ final class CreateAutoTodos
         }
     }
 
-    // 「内見の日程を決める」。まだ終わっていないものがあれば、増やさない
-    public function viewingSchedule(CustomerCase $case): void
+    /**
+     * まだ終わっていない同じやることがあれば増やさず、ないものだけを作る。
+     * ステータスを行き来したり、内見日を入れたり消したりするたびに、同じやることが並ばないように
+     *
+     * @param  string  $key  config/status_todos.php のキー
+     */
+    public function createMissing(CustomerCase $case, string $key): void
     {
-        if ($case->openTodos()->where('auto_key', TodoKey::ViewingSchedule)->doesntExist()) {
-            $this->handle($case, 'viewing_schedule');
-        }
+        $rule = $this->rule($key);
+        $open = $case->openTodos()->where('auto_key', $rule['auto_key'])->pluck('title');
+
+        $this->create($case, $key, array_values(array_diff($rule['titles'], $open->all())));
+    }
+
+    /**
+     * その場面の自動のやることのうち、終わっていないものを消す。完了したものと、手で足したものは残す
+     *
+     * @param  string  $key  config/status_todos.php のキー
+     */
+    public function removeOpen(CustomerCase $case, string $key): void
+    {
+        $case->openTodos()->where('auto_key', $this->rule($key)['auto_key'])->delete();
+    }
+
+    /**
+     * @param  list<string>  $titles
+     * @return Collection<int, Todo>
+     */
+    private function create(CustomerCase $case, string $key, array $titles): Collection
+    {
+        $rule = $this->rule($key);
+        $dueDate = $this->dueDate($case, $rule);
+
+        return collect($titles)->map(fn (string $title): Todo => $case->todos()->create([
+            'title' => $title,
+            'due_date' => $dueDate,
+            'source' => $key === 'form_submitted' ? TodoSource::Form : TodoSource::Auto,
+            'auto_key' => $rule['auto_key'],
+        ]));
     }
 
     // いちばん新しい1件が、今の内見の分。それより古いものは前の内見の分なので、さわらない

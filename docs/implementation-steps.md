@@ -380,7 +380,7 @@ class RegisterCompanyTest extends TestCase
 - 状態を変える処理は、`LockAdmin::check` で会社の行をロックし、操作する人が今も使える管理者かを確かめ直す（管理者2人が同時にお互いを停止して、管理者が0人になるのを防ぐ）。そのあと `LockMember::in` で、相手の今の状態を確かめる
 - 社員の画面（`settings/members.tsx`）もここで作る（申請メールのボタンの行き先なので）。会社コードも、会社情報の画面（Task 21）ができるまでは、この画面に出す
 - 自分のアカウントを消す機能（Laravel のひな形にあったもの）はなくす。辞めた人は消さずに停止にする
-- ルート：`GET /settings/members`、`POST /settings/members/{user}/approve|report|suspend|resume`（approve は `role` を受け取る。送られなければ sales）、`PUT /settings/members/{user}`（role・takken\_number）、`POST /settings/join-code`
+- ルート：`GET /settings/members`、`POST /settings/members/{user}/approve|report|suspend|resume`（approve は `role` を受け取る。送られなければ sales）、`PUT /settings/members/{user}`（role・takken\_number。番号を送るときは、画面を開いたときの番号 takken\_number\_seen も必ず送る。今とちがえば `TakkenNumberChangedException` で止める）、`POST /settings/join-code`
 
 * [x] **Step 1:** テスト：上の動きそれぞれ。管理者として承認できる。role を送らなければ営業になる。role に sales・admin 以外は入れられない。メール認証していない人は承認も報告もできない（422）。承認・報告は pending の人だけ（ほかは 422。Task 9 の解除は、報告された人の行を消すので、使ったことのある人を報告できてはいけない）。自分自身の停止・権限変更は 403。営業が操作すると 403。ほかの会社の社員は 404。作り直した後、古いコードで参加できない
 * [x] **Step 2:** FAIL → 作る（03 の 14章の社員タブ）→ PASS → コミット「社員の承認と報告」
@@ -401,7 +401,7 @@ class RegisterCompanyTest extends TestCase
   * ログアウトしたあとに「戻る」を押すと前の画面の中身が見える問題：Inertia の履歴をいつも暗号化し（`config/inertia.php` の `history.encrypt`）、2つのログイン画面を出すときに鍵を捨てさせる（`Inertia::clearHistory()`）。https か localhost でないと暗号化できず、ログインもリンクも、押しても画面が変わらない（スマホの実機で `http://192.168.…` を開いて試すこともできない。実機で見るときは https にする）
   * URL から直接開いた画面は、ブラウザ自身も保存していて「戻る」で見えるので、どの画面にも `Cache-Control: no-store` をつける（`bootstrap/app.php` の `cache.headers:no_store`）
   * 履歴の鍵はタブごとにあるので、ログアウトをほかのタブにも知らせて、鍵を捨ててログイン画面へ移らせる。合図が届かなかったタブ（ほかのサイトを見ていたなど）は、次に開いたときに人が変わっていたら鍵を捨てる（どちらも `resources/js/lib/protect-history.ts`）
-  * 時間切れのあとに「ログアウト」などを押すと 419 になり、画面が残っていた。今の画面のデータだけを取り直し、ログインが切れていればログイン画面へ移る（同じファイル）。切れていない人（「ログインしたままにする」の人や、会員登録の途中の人）は、入力が残ったまま（ログインと会員登録のパスワードだけは打ち直し）、もう一度押すことになるので、「もう一度操作してください」とトーストで知らせる
+  * 時間切れのあとに「ログアウト」などを押すと 419 になり、画面が残っていた。今の画面のデータだけを取り直し、ログインが切れていればログイン画面へ移る（同じファイル）。移ったことと、保存されていないことは、トーストで知らせる。切れていない人（「ログインしたままにする」の人や、会員登録の途中の人）は、入力が残ったまま（ログインと会員登録のパスワードだけは打ち直し）、もう一度押すことになるので、「もう一度操作してください」とトーストで知らせる
   * 時間切れの開発者が設定の画面（会社の人と同じ URL）を触ると、サーバーにはだれだったかがわからず、入れない `/login` に着く。開発者が使っていたタブなら `/developer/login` へ移す（同じファイル）。新しいタブで直接開いたときは、記録がないので `/login` に着く
   * `no-store` がつくのは、うまくいった返事（200 番台）だけ。エラーの画面にも、名前とメールアドレスが props に入るので、`bootstrap/app.php` の `withExceptions` でつける
   * ログアウトしたあとに「戻る」を押すと、その画面が「ログインしたあとの行き先」として記録され、次にログインした人が開けない画面（403）へ送られることがある。403 の画面に「ホームへ戻る」を置いた
@@ -414,7 +414,7 @@ class RegisterCompanyTest extends TestCase
 * 11-4 で作ったもの：
   * メニューの中身は `lib/menu.ts` にまとめ、左のメニュー（PC）と下のタブ（スマホ。`components/app/bottom-tabs.tsx`）の両方で使う。**画面を足すときは、`menuFor()` に1回書けば両方に出る**。タブに出すのは、もうある画面だけ（営業：ホーム・自分、管理者：ホーム・社員、開発者：会社・止めたアドレス・自分）。管理者の「自分の設定」とログアウトは、右上の名前から開く
   * 会社設定の画面（Task 21〜23）を作ったら、管理者のタブの「社員」を「設定」に替える（画面モックの1章）
-  * 自分の設定（プロフィール・パスワード）を日本語にした。確認メールを送れなかったときは、画面の中に出す
+  * 自分の設定（プロフィール・パスワード）を日本語にした。メールアドレスは、変えたときだけ送る（いつも送ると、古い画面で名前だけを直したときに、前のアドレスに戻る）。確認メールを送れなかったときは、画面の中に出す
   * 開発者の「会社」を、画面モックの15章の並べ方にした。画面の見出しは `components/heading.tsx`
   * トーストは、スマホでは下のタブの上に出す（高さは `app.css` の `--toast-bottom`）
 * 開発者用のログイン画面（`pages/developer/login.tsx`）はもう作ってある。「ログインしたままにする」が効かない問題と、パスワードの再設定の画面から開発者用のログイン画面へ戻れない問題は、11-1 で直した
@@ -456,9 +456,10 @@ class RegisterCompanyTest extends TestCase
 - Consumes: `CreateAutoTodos`
 - Produces:
   - `ChangeCaseStatus::handle(CustomerCase $case, CaseStatus $to, ?User $by, ?string $note = null, ?string $todoKey = null, ?CarbonImmutable $viewingDate = null, ?CarbonImmutable $viewingDateSeen = null, ?CaseStatus $statusSeen = null): bool`：変えたら true、今と同じなら何もせず false。履歴を1行、last\_action\_at 今、Audit `case.status_changed`。自動のやることは `$todoKey` があればそのキー、なければ to に合わせて：hearing→hearing、proposal→proposal、viewing→（内見日があれば viewing\_followup、なければ viewing\_schedule）、screening→screening、contract→contract、moved\_in→moved\_in、applying→なし。viewing のとき `$viewingDate` を viewing\_date に入れる（空なら、前の内見日も空にし、`removeViewingFollowup()` を呼ぶ。画面では、今の内見日が今日以降なら、最初から入れておく）。viewing のとき、画面を開いたときの内見日（`$viewingDateSeen`）が、ロックして読み直した今の内見日とちがえば、何も変えずに `ViewingDateChangedException`（入れる日付が今と同じなら進める）。Task 28・31 も使う。同時に押されたとき、申込みなど案件にひもづく行を先に足すと、お互いを待ち合って片方がエラーになる（デッドロック）。使う側は、同じトランザクションの最初に案件を `lockForUpdate()` する
-  - `SetViewingDate::handle(CustomerCase $case, User $by, ?CarbonImmutable $date, ?CarbonImmutable $seen): bool`：内見日を変えたら true、同じ日付なら何もせず false。`$seen`（画面を開いたときの内見日）が今とちがえば `ViewingDateChangedException`。新しい日付が入ったら `viewingFollowup()`（下）を呼ぶ。空になったら `removeViewingFollowup()`（下）を呼び、「内見」の案件なら `viewingSchedule()`（下）を呼ぶ。Audit `case.updated` と `touchLastAction()`
+  - `SetViewingDate::handle(CustomerCase $case, User $by, ?CarbonImmutable $date, ?CarbonImmutable $seen): bool`：内見日を変えたら true、同じ日付なら何もせず false。`$seen`（画面を開いたときの内見日）が今とちがえば `ViewingDateChangedException`。新しい日付が入ったら `viewingFollowup()`（下）を呼ぶ。空になったら `removeViewingFollowup()`（下）を呼び、「内見」の案件なら `createMissing()`（下）を呼ぶ。Audit `case.updated` と `touchLastAction()`
   - `CreateAutoTodos::viewingFollowup(CustomerCase $case, ?CarbonImmutable $dateBefore): void`：変える前の内見日（`$dateBefore`）が今日以降なら、終わっていない viewing\_followup の期限を動かす。過ぎているか、なければ作る（内見が延びたり、内見日を先に入れてから「内見」に進めたりしても2件にならないように）。同じ日付のままなら、過ぎていても同じ内見として扱い、完了済みなら作らない。上の2つが使う
-  - `CreateAutoTodos::viewingSchedule(CustomerCase $case): void`：終わっていない viewing\_schedule がなければ作る。上の2つが使う
+  - `CreateAutoTodos::createMissing(CustomerCase $case, string $key): void`：そのキーのやることのうち、終わっていない同じ文言のものがなければ作る（ステータスを行き来しても増えないように）。上の2つが使う。いつも足す `handle()` は、案件の登録（Task 12）と、申込みごとに要るやること（Task 28〜30）で使う
+  - `CreateAutoTodos::removeOpen(CustomerCase $case, string $key): void`：そのキーの自動のやることのうち、終わっていないものを消す（「入居済み」から戻したときに使う）
   - `CreateAutoTodos::removeViewingFollowup(CustomerCase $case, ?CarbonImmutable $dateBefore): void`：内見日が空になったとき、終わっていない viewing\_followup を消す。変える前の内見日が過ぎていたら（もう終わった内見）、残す。上の2つが使う
   - `CustomerCasePolicy::update(User $user, CustomerCase $case): Response`：管理者か担当者。担当でない営業は 403、ほかの会社は 404（このルートで要るので、Task 15 から先に持ってきた）
 - ルート：`PUT /cases/{case}/status`（to は manualTargets だけ、status\_seen（画面を開いたときのステータス。今とちがえば `CaseChangedException`。選んだものがもう今のステータスなら止めない）、note、viewing\_date、viewing\_date\_seen。もう「内見」だったときは、内見日だけを `SetViewingDate` で保存する（空なら何もしない）。`ViewingDateChangedException` なら、例外が自分で `status` に `viewing-date-changed` を入れて元の画面に戻す）、`PUT /cases/{case}/viewing-date`（viewing\_date、viewing\_date\_seen。どちらも必ず送る。空でもよい）
@@ -791,7 +792,7 @@ class InitialCostCalculatorTest extends TestCase
 
 **Interfaces:**
 
-- Consumes: `ChangeCaseStatus`（最初に案件を `lockForUpdate()` する。理由は Task 13）。先に手で物件提案に戻されていると false が返り、やること「別の物件を提案する」が入らないので、そのときは `CreateAutoTodos::handle($case, 'rejected')` を呼ぶ
+- Consumes: `ChangeCaseStatus`（最初に案件を `lockForUpdate()` する。理由は Task 13）。先に手で物件提案に戻されていると false が返り、やること「別の物件を提案する」が入らないので、そのときは `CreateAutoTodos::createMissing($case, 'rejected')` を呼ぶ。作る前に決めること：結果を入れたら、終わっていない「審査結果を確認する」を完了にするか（残したままだと、次の申込みで審査に進んだときに増えず、前の期限のままになる）
 - Produces: `RecordScreeningResult::handle(Application $app, bool $approved, User $by, ?string $note = null): void`（sent のときだけ。ほかは 422）
 - ルート：`POST /applications/{application}/result`（approved: bool、note）
 

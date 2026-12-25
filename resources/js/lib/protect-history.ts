@@ -1,4 +1,4 @@
-import { showFailureToast } from '@/lib/toasts';
+import { keepFailureToast, showFailureToast } from '@/lib/toasts';
 import { type SharedData } from '@/types';
 import { router } from '@inertiajs/react';
 
@@ -16,6 +16,9 @@ const ownerKey = 'history-owner';
 // このタブを使っていたのが開発者なら 'true'
 const usedByDeveloperKey = 'used-by-developer';
 
+const loginExpiredMessage =
+    'ログインが切れたため、操作できませんでした。入力した内容は保存されていません。ログインしてから、もう一度操作してください。';
+
 const userOf = (page: PageData) => (page.props as Partial<SharedData>).auth?.user ?? null;
 
 /**
@@ -32,6 +35,8 @@ export function protectHistory(initialPage: PageData): void {
     // 同じアプリのタブどうしで合図を送れる、ブラウザの機能。自分が送った合図は、自分には届かない
     const channel = new BroadcastChannel('logout');
     let isLoggedIn = false;
+    // 419 のあとに、今の画面を取り直している間は true
+    let isCheckingLogin = false;
 
     const wasUsedByDeveloper = () => sessionStorage.getItem(usedByDeveloperKey) === 'true';
 
@@ -47,6 +52,10 @@ export function protectHistory(initialPage: PageData): void {
         // 鍵を捨てるのと、ほかのタブへの合図は、移った先のログイン画面でする
         if (page.component === 'auth/login' && wasUsedByDeveloper()) {
             sessionStorage.removeItem(usedByDeveloperKey);
+            // ページごと読みこみ直すので、ここで出したトーストは消える。文を残して、移った先で出す
+            if (isCheckingLogin) {
+                keepFailureToast(loginExpiredMessage);
+            }
             window.location.replace(route('developer.login'));
             return;
         }
@@ -102,16 +111,23 @@ export function protectHistory(initialPage: PageData): void {
         if (event.detail.response.status === 419) {
             event.preventDefault();
 
+            // ログアウトを押した人には、「操作できませんでした」と出さない（ログインは切れていて、思ったとおりになっている）
+            const wasLoggingOut =
+                new URL(event.detail.response.config.url ?? '', window.location.origin).pathname === route('logout', undefined, false);
             const pathBefore = window.location.pathname;
             let movedToLogin = false;
+            isCheckingLogin = !wasLoggingOut;
             router.reload({
                 onSuccess: (page) => {
                     // ログインしたまま別の画面へ移ることもある（承認待ちの画面を開いている間に承認されたときなど）
                     movedToLogin = userOf(page) === null && new URL(page.url, window.location.origin).pathname !== pathBefore;
                 },
-                // ログイン画面へ移らなければ、操作できたように見えるので、できなかったことを伝える（通信が切れて取り直せなかったときも）。
+                // どちらのときも、操作できたように見えるので、できなかったことを伝える（通信が切れて取り直せなかったときも）
                 onFinish: () => {
-                    if (!movedToLogin) {
+                    isCheckingLogin = false;
+                    if (movedToLogin && !wasLoggingOut) {
+                        showFailureToast(loginExpiredMessage);
+                    } else if (!movedToLogin) {
                         showFailureToast('時間がたったため、操作できませんでした。もう一度操作してください。');
                     }
                 },

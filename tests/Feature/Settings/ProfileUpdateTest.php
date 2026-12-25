@@ -88,6 +88,25 @@ class ProfileUpdateTest extends TestCase
         Notification::assertSentTo($user->fresh(), VerifyEmail::class, fn ($mail, $channels, User $to): bool => $to->email === 'sato2@a.test');
     }
 
+    // 画面は、メールアドレスを変えたときだけ送ってくる。届かなければ、今のアドレスのまま名前だけを変える
+    // （いつも送ると、古い画面で名前だけを直したときに、前のアドレスに戻ってしまう）
+    public function test_email_is_kept_when_it_is_not_sent(): void
+    {
+        Notification::fake();
+        $user = User::factory()->active()->create(['email' => 'sato@a.test']);
+
+        $this->actingAs($user)->patch('/settings/profile', ['name' => '佐藤'])
+            ->assertSessionHasNoErrors()
+            ->assertInertiaFlash('success', '保存しました。');
+
+        $user->refresh();
+        $this->assertSame(['佐藤', 'sato@a.test', true], [$user->name, $user->email, $user->hasVerifiedEmail()]);
+        Notification::assertNothingSent();
+
+        // 空にして送ったときは、これまでどおり入力エラー
+        $this->patch('/settings/profile', ['name' => '佐藤', 'email' => ''])->assertSessionHasErrors('email');
+    }
+
     // 保存できたことをトーストで知らせる。メールアドレスを変えたときは、確認メールを送ったことも伝える
     public function test_saving_profile_shows_toast(): void
     {
