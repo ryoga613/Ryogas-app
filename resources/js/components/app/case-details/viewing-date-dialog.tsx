@@ -1,3 +1,4 @@
+import { type Page } from '@inertiajs/core';
 import { useForm } from '@inertiajs/react';
 import { Pencil } from 'lucide-react';
 
@@ -7,15 +8,23 @@ import { Button } from '@/components/ui/button';
 import { useEditDialog } from '@/hooks/use-edit-dialog';
 import { type CaseBasics } from '@/types/case';
 
-// 内見日のとなりの鉛筆。ここは今の内見日を直すところなので、過ぎた日付でもそのまま欄に入れる
+// 欄の日付と、開いたときの日付（ほかの人が変えたことに、サーバーが気づくため）。
+// ここは今の内見日を直すところなので、過ぎた日付でもそのまま欄に入れる
+const viewingDatesOf = ({ viewing_date_seen }: CaseBasics) => ({
+    viewing_date: viewing_date_seen ?? '',
+    viewing_date_seen: viewing_date_seen ?? '',
+});
+
+// 内見日のとなりの鉛筆
 export default function ViewingDateDialog({ customerCase }: { customerCase: CaseBasics }) {
-    const current = { viewing_date: customerCase.viewing_date_seen ?? '' };
-    const form = useForm(current);
+    const form = useForm(viewingDatesOf(customerCase));
     const edit = useEditDialog({
         onOpen: () => {
             form.clearErrors();
-            form.setData(current);
+            form.setData(viewingDatesOf(customerCase));
         },
+        // 2つとも新しくする。片方だけだと、ほかの人が入れた日付を上書きできてしまう
+        onViewingDateChanged: (page: Page) => form.setData(viewingDatesOf(page.props.case as CaseBasics)),
     });
 
     return (

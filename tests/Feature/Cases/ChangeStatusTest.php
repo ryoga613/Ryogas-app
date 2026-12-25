@@ -360,7 +360,7 @@ class ChangeStatusTest extends TestCase
         app(ChangeCaseStatus::class)->handle($this->case, CaseStatus::Viewing, $this->sales);
         $this->assertSame(1, $locks);
 
-        app(SetViewingDate::class)->handle($this->case, $this->sales, CarbonImmutable::parse('2027-12-20'));
+        app(SetViewingDate::class)->handle($this->case, $this->sales, CarbonImmutable::parse('2027-12-20'), seen: null);
         $this->assertSame(2, $locks);
     }
 
@@ -467,14 +467,77 @@ class ChangeStatusTest extends TestCase
         $this->assertDatabaseCount('audit_logs', 1);
     }
 
+    /** 鉛筆を開いたあとに、ほかの人が内見日を 12/25 に変えていたら、何も変えずに知らせる */
+    #[DataProvider('staleDatesFromThePencil')]
+    public function test_pencil_does_not_overwrite_a_date_changed_by_someone_else(string $seen, string $sent): void
+    {
+        $this->putViewingDate('2027-12-25');
+        $this->flushSession();
+
+        $this->putViewingDate($sent, seen: $seen)
+            ->assertRedirect()->assertInertiaFlashMissing('success')->assertSessionHas('status', 'viewing-date-changed');
+
+        $this->assertSame('2027-12-25', $this->case->refresh()->viewing_date?->toDateString());
+        $this->assertSame(['内見の感想を聞く 2027-12-26'], $this->todos());
+        $this->assertDatabaseCount('audit_logs', 1);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function staleDatesFromThePencil(): array
+    {
+        return [
+            '直さずに保存する' => ['2027-12-12', '2027-12-12'],
+            '別の日付にする' => ['2027-12-12', '2027-12-22'],
+            '空にする' => ['2027-12-12', ''],
+            '開いたときは空だった' => ['', '2027-12-22'],
+        ];
+    }
+
+    // 鉛筆を開いたあとに、ほかの人が内見日を空にしていたとき
+    public function test_pencil_does_not_bring_back_a_cleared_date(): void
+    {
+        $this->putViewingDate('2027-12-12', seen: '2027-12-12')->assertSessionHas('status', 'viewing-date-changed');
+
+        $this->assertNothingChanged();
+    }
+
+    // 古い画面からでも、入れた日付がもう今の内見日なら、食いちがいはないので止めない（2回押したときなど）
+    public function test_same_date_from_an_old_pencil_is_fine(): void
+    {
+        $this->putViewingDate('2027-12-20');
+        $this->putViewingDate('2027-12-20', seen: '')->assertSessionHasNoErrors()->assertSessionMissing('status');
+
+        $this->assertDatabaseCount('audit_logs', 1);
+    }
+
+    // くらべる相手は、渡された案件（古いかもしれない）ではなく、ロックして読み直した今の内見日
+    public function test_date_seen_in_the_pencil_is_compared_with_the_current_one(): void
+    {
+        $readBefore = CustomerCase::query()->findOrFail($this->case->id);
+        $this->case->update(['viewing_date' => '2027-12-25']);
+
+        $this->expectException(ViewingDateChangedException::class);
+
+        app(SetViewingDate::class)->handle($readBefore, $this->sales, CarbonImmutable::parse('2027-12-20'), seen: null);
+    }
+
+    // 開いたときの内見日が届かなければ、くらべられないので、保存しない
+    public function test_date_seen_in_the_pencil_is_required(): void
+    {
+        $this->actingAs($this->sales)->put("/cases/{$this->case->id}/viewing-date", ['viewing_date' => '2027-12-20'])
+            ->assertSessionHasErrors('viewing_date_seen');
+
+        $this->assertNothingChanged();
+    }
+
     // ほかの人が先に同じ日付を入れていたら、読み直して気づき、何もしない
     public function test_viewing_date_is_read_again_before_changing(): void
     {
         $readBefore = CustomerCase::query()->findOrFail($this->case->id);
         $action = app(SetViewingDate::class);
 
-        $action->handle($this->case, $this->sales, CarbonImmutable::parse('2027-12-20'));
-        $action->handle($readBefore, $this->sales, CarbonImmutable::parse('2027-12-20'));
+        $action->handle($this->case, $this->sales, CarbonImmutable::parse('2027-12-20'), seen: null);
+        $action->handle($readBefore, $this->sales, CarbonImmutable::parse('2027-12-20'), seen: null);
 
         $this->assertDatabaseCount('audit_logs', 1);
     }
@@ -756,10 +819,17 @@ class ChangeStatusTest extends TestCase
         return $this->actingAs($by ?? $this->sales)->put("/cases/{$this->case->id}/status", $input);
     }
 
-    /** @return TestResponse<Response> */
-    private function putViewingDate(string $date, ?User $by = null): TestResponse
+    /**
+     * $seen は、鉛筆を開いたときの内見日。書かなければ、開いたばかりの画面（今の内見日が見えている）から送った形にする
+     *
+     * @return TestResponse<Response>
+     */
+    private function putViewingDate(string $date, ?User $by = null, ?string $seen = null): TestResponse
     {
-        return $this->actingAs($by ?? $this->sales)->put("/cases/{$this->case->id}/viewing-date", ['viewing_date' => $date]);
+        return $this->actingAs($by ?? $this->sales)->put("/cases/{$this->case->id}/viewing-date", [
+            'viewing_date' => $date,
+            'viewing_date_seen' => $seen ?? $this->case->refresh()->viewing_date?->toDateString(),
+        ]);
     }
 
     /** @return list<string> この案件のやること。「文言 期限」の形で、作った順 */

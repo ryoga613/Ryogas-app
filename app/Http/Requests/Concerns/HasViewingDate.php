@@ -13,6 +13,12 @@ trait HasViewingDate
         return $this->validatedDate('viewing_date');
     }
 
+    // 画面を開いたときの内見日。空だったら null
+    public function viewingDateSeen(): ?CarbonImmutable
+    {
+        return $this->validatedDate('viewing_date_seen');
+    }
+
     protected function validatedDate(string $key): ?CarbonImmutable
     {
         $date = $this->validated($key);
