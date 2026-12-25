@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Cases\AddCustomerWish;
 use App\Actions\Cases\CreateCustomerCase;
+use App\Actions\Cases\DeleteCustomerCase;
 use App\Actions\Cases\SyncAssignees;
 use App\Actions\Cases\UpdateCaseBasics;
 use App\Enums\UserStatus;
@@ -89,5 +90,15 @@ class CustomerCaseController extends Controller
         Inertia::flash('success', '担当者を保存しました。');
 
         return back();
+    }
+
+    // 元に戻すのは DeletedCaseController
+    public function destroy(CustomerCase $case, #[CurrentUser] User $user, DeleteCustomerCase $deleteCase): RedirectResponse
+    {
+        $deleteCase->handle($case, $user);
+
+        Inertia::flash('success', "{$case->nickname}を削除しました");
+
+        return redirect()->route('dashboard');
     }
 }

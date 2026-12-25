@@ -478,7 +478,7 @@ code の値と順番：prorated\_rent（日割り家賃）・prorated\_common\_f
 | ip\_address | string(45) | 可 | IP アドレス |  |
 | created\_at | timestamp |  | 日時 |  |
 
-action の値：case.viewed・case.created・case.updated・case.status\_changed・case.deleted・case.purged・application.created・application.viewed・application.pdf\_exported・application.form\_submitted・application.status\_changed・company.approved・company.suspended・company.resumed・blocked\_email.unblocked・member.approved・member.reported・member.suspended・member.deleted。
+action の値：case.viewed・case.created・case.updated・case.status\_changed・case.deleted・case.restored・case.purged・application.created・application.viewed・application.pdf\_exported・application.form\_submitted・application.status\_changed・company.approved・company.suspended・company.resumed・blocked\_email.unblocked・member.approved・member.reported・member.suspended・member.deleted。
 
 インデックス：(company\_id, created\_at)、(subject\_type, subject\_id)。
 

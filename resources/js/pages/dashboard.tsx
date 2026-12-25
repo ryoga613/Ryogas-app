@@ -40,6 +40,9 @@ export default function Dashboard() {
                 <div className="relative min-h-[100vh] flex-1 rounded-xl border md:min-h-min">
                     <PlaceholderPattern className="absolute inset-0 size-full stroke-neutral-900/20" />
                 </div>
+                <Button variant="link" className="self-start px-0" asChild>
+                    <Link href={route('cases.deleted')}>削除したお客さん</Link>
+                </Button>
             </div>
         </AppLayout>
     );
