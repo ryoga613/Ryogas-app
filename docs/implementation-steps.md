@@ -449,23 +449,30 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 13: ステータスと内見日を変える
 
-**Files:** `app/Actions/Cases/{ChangeCaseStatus,SetViewingDate}.php`、`app/Http/Controllers/CaseStatusController.php`、Test: `tests/Feature/Cases/ChangeStatusTest.php`
+**Files:** `app/Actions/Cases/{ChangeCaseStatus,SetViewingDate}.php`、`app/Exceptions/ViewingDateChangedException.php`、`app/Policies/CustomerCasePolicy.php`（`update` だけ）、`app/Http/Controllers/CaseStatusController.php`、FormRequest 2つ、Test: `tests/Feature/Cases/ChangeStatusTest.php`
 
 **Interfaces:**
 
 - Consumes: `CreateAutoTodos`
 - Produces:
-  - `ChangeCaseStatus::handle(CustomerCase $case, CaseStatus $to, ?User $by, ?string $note = null, ?string $todoKey = null, ?CarbonImmutable $viewingDate = null): bool`：変えたら true、今と同じなら何もせず false。履歴を1行、last\_action\_at 今、Audit `case.status_changed`。自動のやることは `$todoKey` があればそのキー、なければ to に合わせて：hearing→hearing、proposal→proposal、viewing→（内見日があれば viewing\_followup、なければ viewing\_schedule）、screening→screening、contract→contract、moved\_in→moved\_in、applying→なし。viewing のとき `$viewingDate` を viewing\_date に入れる。Task 29・32 も使う
-  - `SetViewingDate::handle(CustomerCase $case, User $by, ?CarbonImmutable $date): void`：内見日を変え、新しい日付が入ったら viewing\_followup を1件作る（同じ日付なら何もしない）
-- ルート：`PUT /cases/{case}/status`（to は manualTargets だけ、note、viewing\_date）、`PUT /cases/{case}/viewing-date`
+  - `ChangeCaseStatus::handle(CustomerCase $case, CaseStatus $to, ?User $by, ?string $note = null, ?string $todoKey = null, ?CarbonImmutable $viewingDate = null, ?CarbonImmutable $viewingDateSeen = null): bool`：変えたら true、今と同じなら何もせず false。履歴を1行、last\_action\_at 今、Audit `case.status_changed`。自動のやることは `$todoKey` があればそのキー、なければ to に合わせて：hearing→hearing、proposal→proposal、viewing→（内見日があれば viewing\_followup、なければ viewing\_schedule）、screening→screening、contract→contract、moved\_in→moved\_in、applying→なし。viewing のとき `$viewingDate` を viewing\_date に入れる（空なら、前の内見日も空にし、`removeViewingFollowup()` を呼ぶ。画面では、今の内見日が今日以降なら、最初から入れておく）。viewing のとき、画面を開いたときの内見日（`$viewingDateSeen`）が、ロックして読み直した今の内見日とちがえば、何も変えずに `ViewingDateChangedException`（入れる日付が今と同じなら進める）。Task 28・31 も使う。同時に押されたとき、申込みなど案件にひもづく行を先に足すと、お互いを待ち合って片方がエラーになる（デッドロック）。使う側は、同じトランザクションの最初に案件を `lockForUpdate()` する
+  - `SetViewingDate::handle(CustomerCase $case, User $by, ?CarbonImmutable $date): bool`：内見日を変えたら true、同じ日付なら何もせず false。新しい日付が入ったら `viewingFollowup()`（下）を呼ぶ。空になったら `removeViewingFollowup()`（下）を呼び、「内見」の案件なら `viewingSchedule()`（下）を呼ぶ。Audit `case.updated` と `touchLastAction()`
+  - `CreateAutoTodos::viewingFollowup(CustomerCase $case, ?CarbonImmutable $dateBefore): void`：変える前の内見日（`$dateBefore`）が今日以降なら、終わっていない viewing\_followup の期限を動かす。過ぎているか、なければ作る（内見が延びたり、内見日を先に入れてから「内見」に進めたりしても2件にならないように）。同じ日付のままなら、過ぎていても同じ内見として扱い、完了済みなら作らない。上の2つが使う
+  - `CreateAutoTodos::viewingSchedule(CustomerCase $case): void`：終わっていない viewing\_schedule がなければ作る。上の2つが使う
+  - `CreateAutoTodos::removeViewingFollowup(CustomerCase $case, ?CarbonImmutable $dateBefore): void`：内見日が空になったとき、終わっていない viewing\_followup を消す。変える前の内見日が過ぎていたら（もう終わった内見）、残す。上の2つが使う
+  - `CustomerCasePolicy::update(User $user, CustomerCase $case): Response`：管理者か担当者。担当でない営業は 403、ほかの会社は 404（このルートで要るので、Task 15 から先に持ってきた）
+- ルート：`PUT /cases/{case}/status`（to は manualTargets だけ、note、viewing\_date、viewing\_date\_seen。もう「内見」だったときは、内見日だけを `SetViewingDate` で保存する（空なら何もしない）。`ViewingDateChangedException` なら、`status` に `viewing-date-changed` を入れて知らせる）、`PUT /cases/{case}/viewing-date`
 
-* [ ] **Step 1:** テスト：
+* [x] **Step 1:** テスト：
   - proposal → viewing（内見日なし）で「内見の日程を決める」、内見日 12/20 ありなら「内見の感想を聞く」期限 12/21
   - 今と同じステータスでは false で、履歴もやることも増えない（2回続けて送っても1件）
-  - 画面のルートで `to=screening`・`to=applying` は 422
+  - 画面のルートで `to=screening`・`to=applying` はエラー（もとの画面に戻る）
   - 前の段階（screening → proposal）にも `$todoKey` 付きで戻せ、note が履歴に残る
-  - 内見日を入れ直すと感想のやることがもう1件、同じ日付なら増えない
-* [ ] **Step 2:** FAIL → 作る（`DB::transaction` の中で `lockForUpdate()` して読み直す）→ PASS → コミット「ステータスと内見日」
+  - これからの内見日を入れ直すと、終わっていない感想のやることの期限が動く（終わっていれば、もう1件できる）。同じ日付なら何もしない
+  - もう「内見」の案件に内見日つきで送ると、内見日だけが保存される。空で送っても、入っている内見日は消えない
+  - 画面を開いたあとに、ほかの人が内見日を変えていたら、ステータスも内見日も変えずに知らせる
+  - 内見日を空にすると、終わっていない「内見の感想を聞く」が消える。もう終わった内見の分は消えず、次の内見日を入れても動かない
+* [x] **Step 2:** FAIL → 作る（`DB::transaction` の中で `lockForUpdate()` して読み直す）→ PASS → コミット「ステータスと内見日」
 
 ### Task 14: 基本情報・希望条件・担当者を直す
 
@@ -485,7 +492,7 @@ class RegisterCompanyTest extends TestCase
 
 **Interfaces:**
 
-- Produces: `CustomerCasePolicy::view/update/delete(User $u, CustomerCase $c): bool`（admin か担当者）。案件にぶら下がる操作（やること・連絡・見積もり・申込み）はすべて案件の `update` で確かめる。`DeleteCustomerCase::handle(CustomerCase $case, User $by): void`（deleted\_by と SoftDelete、Audit `case.deleted`）。コマンド `cases:purge`（30日を過ぎたものを forceDelete、1件ごとに Audit `case.purged`（user null））、`cases:restore {id}`
+- Produces: `CustomerCasePolicy::view/delete(User $u, CustomerCase $c): Response`（admin か担当者。`update` は Task 13 で作った）。案件にぶら下がる操作（やること・連絡・見積もり・申込み）はすべて案件の `update` で確かめる。`DeleteCustomerCase::handle(CustomerCase $case, User $by): void`（deleted\_by と SoftDelete、Audit `case.deleted`）。コマンド `cases:purge`（30日を過ぎたものを forceDelete、1件ごとに Audit `case.purged`（user null））、`cases:restore {id}`
 - ルート：`DELETE /cases/{case}`。スケジュール：`cases:purge` を毎日 3:00
 
 * [ ] **Step 1:** テスト：担当でない営業は 403、管理者は開ける、ほかの会社は 404。削除すると一覧から消え、URL で開くと 404。31日前に削除したものは purge で消え、やること・申込みも消え、audit\_logs は残る。29日前のものは残る。restore で戻る
@@ -497,10 +504,10 @@ class RegisterCompanyTest extends TestCase
 
 **Interfaces:**
 
-- Produces: props：`case`（status・label・viewing\_date・has\_new\_contact）、`currentWish`、`wishes`、`assignees`、`statusHistories`、`todos`、`messages`、`applications`、`costEstimates`、`members`（担当に選べる社員）、`manualTargets`、`can`（update・delete）
+- Produces: props：`case`（status・label・viewing\_date・has\_new\_contact）、`currentWish`、`wishes`、`assignees`、`statusHistories`、`todos`、`messages`、`applications`、`costEstimates`、`members`（担当に選べる社員）、`manualTargets`、`can`（update・delete）、`status`（session の値。`viewing-date-changed` のときの文は 03 の 8章）
 - 開くたびに Audit `case.viewed`
 
-* [ ] **Step 1:** テスト：`cases/show` を返し、statusHistories が新しい順、audit\_logs に case.viewed が1行
+* [ ] **Step 1:** テスト：`cases/show` を返し、statusHistories が新しい順、audit\_logs に case.viewed が1行。session の `status` が画面に渡る
 * [ ] **Step 2:** 画面（03 の 8章）。ステータスのシート、内見日の変更、希望条件と履歴、担当者、削除の確認。やること・連絡・初期費用・申込みの欄は一覧だけ出す（操作は後の Task でつなぐ）→ PASS、build → コミット「案件詳細の画面」
 
 ### Task 17: やること
@@ -701,7 +708,7 @@ class InitialCostCalculatorTest extends TestCase
 
 **Interfaces:**
 
-- Consumes: `ChangeCaseStatus`、`CreateAutoTodos`
+- Consumes: `ChangeCaseStatus`、`CreateAutoTodos`（`StartApplication`・`MarkApplicationSent` は、最初に案件を `lockForUpdate()` する。理由は Task 13）
 - Produces:
   - `StartApplication::handle(CustomerCase $case, Property $property, User $by): Application`：物件に管理会社がなければ `ValidationException`（property\_id「物件に管理会社を登録してください」）。method は管理会社の apply\_method を写す。status preparing。email・fax なら `IssueFormLink` も呼ぶ。案件を applying に（`ChangeCaseStatus`、applying では自動のやることを作らない）。自動のやること `apply_form_email_fax` か `apply_form_web`。Audit `application.created`
   - `IssueFormLink::handle(Application $app, User $by): string`：`canIssueLink()` でなければ 422。form\_token を作り直し、form\_expires\_at、status awaiting\_form（answers は残す）、URL `route('apply.show', $token)` を返す
@@ -759,7 +766,7 @@ class InitialCostCalculatorTest extends TestCase
 
 **Interfaces:**
 
-- Consumes: `ChangeCaseStatus`
+- Consumes: `ChangeCaseStatus`（最初に案件を `lockForUpdate()` する。理由は Task 13）。先に手で物件提案に戻されていると false が返り、やること「別の物件を提案する」が入らないので、そのときは `CreateAutoTodos::handle($case, 'rejected')` を呼ぶ
 - Produces: `RecordScreeningResult::handle(Application $app, bool $approved, User $by, ?string $note = null): void`（sent のときだけ。ほかは 422）
 - ルート：`POST /applications/{application}/result`（approved: bool、note）
 
@@ -768,7 +775,7 @@ class InitialCostCalculatorTest extends TestCase
 | 審査OK | approved・result\_at | contract（やること `contract` の2件） | app・in・management\_company・is\_auto・「審査OKでした」 |
 | 審査NG | rejected・result\_at | proposal（`$todoKey = 'rejected'`、note「審査NG」） | 同じ形で「審査NGでした」 |
 
-- [ ] **Step 1:** 上の2行をテストにする。sent でない申込みは 422。2回押しても1回分
+- [ ] **Step 1:** 上の2行をテストにする。sent でない申込みは 422。2回押しても1回分。先に手で物件提案に戻した案件の審査NGでも「別の物件を提案する」が入る
 - [ ] **Step 2:** FAIL → 作る → PASS。案件詳細の申込み欄を 03 の 8章「申込みの欄の中身」のとおりにつなぐ（「代わりに入力する」はフォームの URL を新しいタブで開く）→ コミット「審査結果と申込み欄」
 
 ### Task 32: 申込みのメール通知
