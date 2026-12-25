@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Actions\Cases\ChangeCaseStatus;
 use App\Actions\Cases\SetViewingDate;
 use App\Enums\CaseStatus;
-use App\Exceptions\ViewingDateChangedException;
 use App\Http\Requests\ChangeCaseStatusRequest;
 use App\Http\Requests\SetViewingDateRequest;
 use App\Models\CustomerCase;
@@ -25,12 +24,9 @@ class CaseStatusController extends Controller
         ChangeCaseStatus $changeStatus,
         SetViewingDate $setViewingDate,
     ): RedirectResponse {
-        try {
-            $message = $this->change($request, $case, $user, $changeStatus, $setViewingDate);
-        } catch (ViewingDateChangedException) {
-            // 何も変えていない。画面には、今の内見日を確かめてもらう文を出す
-            return back()->with('status', 'viewing-date-changed');
-        }
+        // ほかの人が先に変えていたら、CaseChangedException（ステータス）か ViewingDateChangedException（内見日）が、
+        // 理由を持って元の画面に戻す
+        $message = $this->change($request, $case, $user, $changeStatus, $setViewingDate);
 
         if ($message !== null) {
             Inertia::flash('success', $message);
@@ -45,7 +41,7 @@ class CaseStatusController extends Controller
         #[CurrentUser] User $user,
         SetViewingDate $setViewingDate,
     ): RedirectResponse {
-        $setViewingDate->handle($case, $user, $request->viewingDate());
+        $setViewingDate->handle($case, $user, $request->viewingDate(), $request->viewingDateSeen());
 
         Inertia::flash('success', '内見日を保存しました。');
 
@@ -72,6 +68,7 @@ class CaseStatusController extends Controller
                 note: $request->validated('note'),
                 viewingDate: $viewingDate,
                 viewingDateSeen: $request->viewingDateSeen(),
+                statusSeen: CaseStatus::from($request->validated('status_seen')),
             );
 
             if ($changed) {
@@ -80,7 +77,7 @@ class CaseStatusController extends Controller
 
             // ほかの人が先に「内見」にしていても、入れてもらった内見日は捨てずに保存する。
             // 空なら何もしない（過ぎた内見日は欄に最初から入らないので、消すつもりがなくても空で届くため）
-            $dateSaved = $viewingDate !== null && $setViewingDate->handle($case, $user, $viewingDate);
+            $dateSaved = $viewingDate !== null && $setViewingDate->handle($case, $user, $viewingDate, $request->viewingDateSeen());
 
             return $dateSaved ? '内見日を保存しました。' : null;
         });

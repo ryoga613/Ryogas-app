@@ -455,13 +455,13 @@ class RegisterCompanyTest extends TestCase
 
 - Consumes: `CreateAutoTodos`
 - Produces:
-  - `ChangeCaseStatus::handle(CustomerCase $case, CaseStatus $to, ?User $by, ?string $note = null, ?string $todoKey = null, ?CarbonImmutable $viewingDate = null, ?CarbonImmutable $viewingDateSeen = null): bool`：変えたら true、今と同じなら何もせず false。履歴を1行、last\_action\_at 今、Audit `case.status_changed`。自動のやることは `$todoKey` があればそのキー、なければ to に合わせて：hearing→hearing、proposal→proposal、viewing→（内見日があれば viewing\_followup、なければ viewing\_schedule）、screening→screening、contract→contract、moved\_in→moved\_in、applying→なし。viewing のとき `$viewingDate` を viewing\_date に入れる（空なら、前の内見日も空にし、`removeViewingFollowup()` を呼ぶ。画面では、今の内見日が今日以降なら、最初から入れておく）。viewing のとき、画面を開いたときの内見日（`$viewingDateSeen`）が、ロックして読み直した今の内見日とちがえば、何も変えずに `ViewingDateChangedException`（入れる日付が今と同じなら進める）。Task 28・31 も使う。同時に押されたとき、申込みなど案件にひもづく行を先に足すと、お互いを待ち合って片方がエラーになる（デッドロック）。使う側は、同じトランザクションの最初に案件を `lockForUpdate()` する
-  - `SetViewingDate::handle(CustomerCase $case, User $by, ?CarbonImmutable $date): bool`：内見日を変えたら true、同じ日付なら何もせず false。新しい日付が入ったら `viewingFollowup()`（下）を呼ぶ。空になったら `removeViewingFollowup()`（下）を呼び、「内見」の案件なら `viewingSchedule()`（下）を呼ぶ。Audit `case.updated` と `touchLastAction()`
+  - `ChangeCaseStatus::handle(CustomerCase $case, CaseStatus $to, ?User $by, ?string $note = null, ?string $todoKey = null, ?CarbonImmutable $viewingDate = null, ?CarbonImmutable $viewingDateSeen = null, ?CaseStatus $statusSeen = null): bool`：変えたら true、今と同じなら何もせず false。履歴を1行、last\_action\_at 今、Audit `case.status_changed`。自動のやることは `$todoKey` があればそのキー、なければ to に合わせて：hearing→hearing、proposal→proposal、viewing→（内見日があれば viewing\_followup、なければ viewing\_schedule）、screening→screening、contract→contract、moved\_in→moved\_in、applying→なし。viewing のとき `$viewingDate` を viewing\_date に入れる（空なら、前の内見日も空にし、`removeViewingFollowup()` を呼ぶ。画面では、今の内見日が今日以降なら、最初から入れておく）。viewing のとき、画面を開いたときの内見日（`$viewingDateSeen`）が、ロックして読み直した今の内見日とちがえば、何も変えずに `ViewingDateChangedException`（入れる日付が今と同じなら進める）。Task 28・31 も使う。同時に押されたとき、申込みなど案件にひもづく行を先に足すと、お互いを待ち合って片方がエラーになる（デッドロック）。使う側は、同じトランザクションの最初に案件を `lockForUpdate()` する
+  - `SetViewingDate::handle(CustomerCase $case, User $by, ?CarbonImmutable $date, ?CarbonImmutable $seen): bool`：内見日を変えたら true、同じ日付なら何もせず false。`$seen`（画面を開いたときの内見日）が今とちがえば `ViewingDateChangedException`。新しい日付が入ったら `viewingFollowup()`（下）を呼ぶ。空になったら `removeViewingFollowup()`（下）を呼び、「内見」の案件なら `viewingSchedule()`（下）を呼ぶ。Audit `case.updated` と `touchLastAction()`
   - `CreateAutoTodos::viewingFollowup(CustomerCase $case, ?CarbonImmutable $dateBefore): void`：変える前の内見日（`$dateBefore`）が今日以降なら、終わっていない viewing\_followup の期限を動かす。過ぎているか、なければ作る（内見が延びたり、内見日を先に入れてから「内見」に進めたりしても2件にならないように）。同じ日付のままなら、過ぎていても同じ内見として扱い、完了済みなら作らない。上の2つが使う
   - `CreateAutoTodos::viewingSchedule(CustomerCase $case): void`：終わっていない viewing\_schedule がなければ作る。上の2つが使う
   - `CreateAutoTodos::removeViewingFollowup(CustomerCase $case, ?CarbonImmutable $dateBefore): void`：内見日が空になったとき、終わっていない viewing\_followup を消す。変える前の内見日が過ぎていたら（もう終わった内見）、残す。上の2つが使う
   - `CustomerCasePolicy::update(User $user, CustomerCase $case): Response`：管理者か担当者。担当でない営業は 403、ほかの会社は 404（このルートで要るので、Task 15 から先に持ってきた）
-- ルート：`PUT /cases/{case}/status`（to は manualTargets だけ、note、viewing\_date、viewing\_date\_seen。もう「内見」だったときは、内見日だけを `SetViewingDate` で保存する（空なら何もしない）。`ViewingDateChangedException` なら、`status` に `viewing-date-changed` を入れて知らせる）、`PUT /cases/{case}/viewing-date`
+- ルート：`PUT /cases/{case}/status`（to は manualTargets だけ、status\_seen（画面を開いたときのステータス。今とちがえば `CaseChangedException`。選んだものがもう今のステータスなら止めない）、note、viewing\_date、viewing\_date\_seen。もう「内見」だったときは、内見日だけを `SetViewingDate` で保存する（空なら何もしない）。`ViewingDateChangedException` なら、例外が自分で `status` に `viewing-date-changed` を入れて元の画面に戻す）、`PUT /cases/{case}/viewing-date`（viewing\_date、viewing\_date\_seen。どちらも必ず送る。空でもよい）
 
 * [x] **Step 1:** テスト：
   - proposal → viewing（内見日なし）で「内見の日程を決める」、内見日 12/20 ありなら「内見の感想を聞く」期限 12/21
@@ -524,12 +524,15 @@ class RegisterCompanyTest extends TestCase
 
 #### Task 16-2: 直す操作
 
+**Files:** `app/Support/{CaseDetails,AssignableMembers}.php`、`CustomerCaseController@show`、`resources/js/components/app/edit-dialog.tsx`、`resources/js/hooks/{use-edit-dialog,use-return-focus}.ts`、`resources/js/components/app/case-details/{case-menu,status-dialog,viewing-date-dialog,wish-dialog,assignee-dialog}.tsx`、`resources/js/components/app/case-fields/`（お客さんの登録と共通の入力欄）、Test: `tests/Feature/Cases/ShowCaseTest.php`
+
 **Interfaces:**
 
-- props に足す：`members`（担当に選べる社員）、`manualTargets`、`can`（update・delete）、`versions`（basics・wish・assignees。`CaseVersion` で作る）、`status`（session の値。`viewing-date-changed` と `case-changed` のときの文は 03 の 8章）、内見日の欄に入れる値（`YYYY-MM-DD`）
+- props に足す：`members`（`AssignableMembers::for`。担当に選べる社員）、`manualTargets`、`can`（update・delete）、`canSeeAllCases`、`versions`（basics・wish・assignees。`CaseVersion` で作る。**必ずほかのデータを読むより先に作る**）、`status`（session の値。`viewing-date-changed` と `case-changed` のときの文は 03 の 8章）、`case.viewing_date_seen`（今の内見日 `YYYY-MM-DD`）、`case.viewing_date_input`（「内見」に進めるときに欄に入れる日付。過ぎていれば null）
+- `useEditDialog` と `EditDialog`：開け閉め・保存・保存できなかったときの決まりを1か所にまとめたもの。Task 17 からの入力のダイアログでも使う
 
-* [ ] **Step 1:** テスト：画面に渡した合い札で保存でき、古い合い札では止まる。session の `status` が画面に渡る
-* [ ] **Step 2:** ステータスのシート、内見日の変更、基本情報、希望条件、担当者、削除の確認 → PASS、build → コミット「案件詳細で直す」
+* [x] **Step 1:** テスト：画面に渡した合い札で保存でき、古い合い札では止まる。session の `status` が画面に渡る。読んでいる途中でほかの人が変えても、上書きできない
+* [x] **Step 2:** ステータス、内見日の変更、基本情報、希望条件、担当者、削除の確認 → PASS、build → コミット「案件詳細で直す」
 
 ### Task 17: やること
 

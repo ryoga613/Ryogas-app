@@ -11,6 +11,7 @@ use App\Models\CustomerCase;
 use App\Models\Property;
 use App\Models\Todo;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -121,7 +122,8 @@ class ShowCaseTest extends TestCase
             ->component('cases/show')
             ->where('case', [
                 'id' => $this->case->id, 'nickname' => '田中さん', 'referral_source' => 'SUUMO', 'memo' => '猫がいる',
-                'status' => 'viewing', 'viewing_date' => '12/12（日）', 'has_new_contact' => true,
+                'status' => 'viewing', 'viewing_date' => '12/12（日）', 'viewing_date_seen' => '2027-12-12', 'viewing_date_input' => '2027-12-12',
+                'has_new_contact' => true,
             ])
             ->has('statuses', 7)
             ->where('statuses.0', ['value' => 'hearing', 'label' => '条件ヒアリング'])
@@ -285,6 +287,114 @@ class ShowCaseTest extends TestCase
         $add();
 
         $this->assertSame($before, $count());
+    }
+
+    // ---- 直すために渡すもの ----
+
+    public function test_edit_options(): void
+    {
+        User::factory()->suspended()->create(['company_id' => $this->sales->company_id]);
+        User::factory()->active()->create(); // ほかの会社の人
+
+        $this->open()->assertInertia(fn (Assert $page) => $page
+            // 担当者に選べるのは、同じ会社の、今使える人だけ。自分が先
+            ->where('members', [['id' => $this->sales->id, 'name' => '佐藤'], ['id' => $this->admin->id, 'name' => '渡辺']])
+            ->where('manualTargets', ['hearing', 'proposal', 'viewing', 'moved_in'])
+            ->where('can', ['update' => true, 'delete' => true])
+            ->where('canSeeAllCases', false)
+            ->where('status', null));
+
+        $this->open($this->admin)->assertInertia(fn (Assert $page) => $page->where('canSeeAllCases', true)->where('members.0.name', '渡辺'));
+    }
+
+    // 過ぎた内見日は、「内見」に進めるときの欄には入れない。ただし、変わっていないかを確かめる日付としては、そのまま渡す
+    public function test_past_viewing_date_is_not_prefilled(): void
+    {
+        foreach ([['2027-12-09', null], ['2027-12-10', '2027-12-10'], [null, null]] as [$date, $input]) {
+            $this->case->update(['viewing_date' => $date]);
+
+            $this->open()->assertInertia(fn (Assert $page) => $page
+                ->where('case.viewing_date_seen', $date)->where('case.viewing_date_input', $input));
+        }
+    }
+
+    // 画面に渡した合い札を送り返すと、3つとも保存できる
+    public function test_can_save_with_versions_from_the_page(): void
+    {
+        $versions = $this->versions();
+
+        $this->put("/cases/{$this->case->id}", ['nickname' => '田中様', 'referral_source' => null, 'memo' => null, 'version' => $versions['basics']])
+            ->assertInertiaFlash('success', '基本情報を保存しました。');
+        $this->flushSession();
+        $this->actingAs($this->sales)->post("/cases/{$this->case->id}/wishes", $this->wish($versions['wish']))
+            ->assertInertiaFlash('success', '希望条件を保存しました。');
+        $this->flushSession();
+        $this->actingAs($this->sales)->put("/cases/{$this->case->id}/assignees", [
+            'assignee_ids' => [$this->sales->id], 'primary_assignee_id' => $this->sales->id, 'version' => $versions['assignees'],
+        ])->assertInertiaFlash('success', '担当者を保存しました。');
+
+        $this->assertSame('田中様', $this->case->refresh()->nickname);
+        $this->assertSame('梅田', $this->case->currentWish()->sole()->area);
+        $this->assertSame([$this->sales->id], $this->case->assignees()->pluck('users.id')->all());
+    }
+
+    // 古い合い札だと止まり、その知らせが画面に届く
+    public function test_result_of_a_stopped_save_reaches_the_page(): void
+    {
+        $version = $this->versions()['basics'];
+        $this->case->update(['memo' => 'ほかの人が変えた']);
+
+        $this->from("/cases/{$this->case->id}")->followingRedirects()
+            ->put("/cases/{$this->case->id}", ['nickname' => '上書き', 'referral_source' => null, 'memo' => null, 'version' => $version])
+            ->assertInertia(fn (Assert $page) => $page->component('cases/show')
+                ->where('status', 'case-changed')->where('case.memo', 'ほかの人が変えた'));
+    }
+
+    public function test_result_of_a_changed_viewing_date_reaches_the_page(): void
+    {
+        $this->case->update(['status' => CaseStatus::Proposal]);
+
+        $this->actingAs($this->sales)->from("/cases/{$this->case->id}")->followingRedirects()
+            ->put("/cases/{$this->case->id}/status", [
+                'to' => 'viewing', 'note' => null, 'status_seen' => 'proposal', 'viewing_date' => '2027-12-20', 'viewing_date_seen' => null,
+            ])
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('status', 'viewing-date-changed')->where('case.viewing_date_seen', '2027-12-12'));
+    }
+
+    // 画面のデータを読んでいる途中で、ほかの人が変えたとき。
+    // 「古い内容と新しい合い札」の組で渡すと、気づかずに上書きできてしまうので、合い札は必ず先に作る
+    public function test_version_is_never_newer_than_the_shown_data(): void
+    {
+        $changed = false;
+        DB::listen(function (QueryExecuted $query) use (&$changed): void {
+            if (! $changed && str_starts_with($query->sql, 'select * from `customer_wishes`')) {
+                $changed = true;
+                $this->case->wishes()->create(['area' => 'ほかの人', 'source' => 'manual']);
+            }
+        });
+
+        $version = $this->versions()['wish'];
+        $this->assertTrue($changed);
+
+        $this->post("/cases/{$this->case->id}/wishes", $this->wish($version))->assertSessionHas('status', 'case-changed');
+    }
+
+    /** @return array<string, string> 画面に渡された合い札 */
+    private function versions(): array
+    {
+        $versions = [];
+        $this->open()->assertInertia(function (Assert $page) use (&$versions): void {
+            $versions = $page->toArray()['props']['versions'];
+        });
+
+        return $versions;
+    }
+
+    /** @return array<string, string|null> */
+    private function wish(string $version): array
+    {
+        return ['budget' => null, 'area' => '梅田', 'layout' => null, 'move_in_timing' => null, 'must_haves' => null, 'version' => $version];
     }
 
     private function applicationFor(Property $property): Application

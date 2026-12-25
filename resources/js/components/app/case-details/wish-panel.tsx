@@ -32,11 +32,11 @@ function WishRows({ wish }: { wish: Wish }) {
 }
 
 // 希望条件。wishes は新しい順で、いちばん上が今の条件
-export default function WishPanel({ wishes }: { wishes: Wish[] }) {
+export default function WishPanel({ wishes, action }: { wishes: Wish[]; action?: React.ReactNode }) {
     const [current, ...past] = wishes;
 
     return (
-        <Panel title="希望条件" note={current && current.created_on}>
+        <Panel title="希望条件" note={current && current.created_on} action={action}>
             {current ? <WishRows wish={current} /> : <EmptyNote>まだ聞いていません。</EmptyNote>}
             {past.length > 0 && (
                 <Fold label={`変更の履歴（${past.length}）`}>

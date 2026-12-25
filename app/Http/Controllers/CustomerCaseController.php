@@ -7,17 +7,18 @@ use App\Actions\Cases\CreateCustomerCase;
 use App\Actions\Cases\DeleteCustomerCase;
 use App\Actions\Cases\SyncAssignees;
 use App\Actions\Cases\UpdateCaseBasics;
-use App\Enums\UserStatus;
 use App\Http\Requests\AddCustomerWishRequest;
 use App\Http\Requests\StoreCustomerCaseRequest;
 use App\Http\Requests\SyncAssigneesRequest;
 use App\Http\Requests\UpdateCaseBasicsRequest;
 use App\Models\CustomerCase;
 use App\Models\User;
+use App\Support\AssignableMembers;
 use App\Support\Audit;
 use App\Support\CaseDetails;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -27,15 +28,7 @@ class CustomerCaseController extends Controller
     public function create(#[CurrentUser] User $user): Response
     {
         return Inertia::render('cases/create', [
-            // 担当者に選べる人（同じ会社の、今使える人）。自分を一番上にする
-            'members' => User::query()
-                ->where('company_id', $user->company_id)
-                ->where('status', UserStatus::Active)
-                ->oldest('id')
-                ->get(['id', 'name'])
-                ->sortByDesc(fn (User $member): bool => $member->is($user))
-                ->map(fn (User $member): array => ['id' => $member->id, 'name' => $member->name])
-                ->values(),
+            'members' => AssignableMembers::for($user),
             // 担当でなくても見られるか。営業が自分を担当から外したとき、画面で「見られなくなる」と伝えるために使う
             'canSeeAllCases' => $user->isAdmin(),
         ]);
@@ -53,12 +46,17 @@ class CustomerCaseController extends Controller
         return $canSee ? redirect()->route('cases.show', $case) : redirect()->route('dashboard');
     }
 
-    public function show(CustomerCase $case, #[CurrentUser] User $user): Response
+    public function show(Request $request, CustomerCase $case, #[CurrentUser] User $user): Response
     {
         // お客さんの情報を、だれがいつ見たかを残す
         Audit::record('case.viewed', $case, $user);
 
-        return Inertia::render('cases/show', CaseDetails::props($case));
+        return Inertia::render('cases/show', [
+            ...CaseDetails::props($case),
+            ...CaseDetails::editOptions($case, $user),
+            // 保存できなかった理由（case-changed・viewing-date-changed）。文は画面側に書く
+            'status' => $request->session()->get('status'),
+        ]);
     }
 
     // 下の3つは、登録したあとに直す。だれが直してよいかは、ルートの ->can(...) と CustomerCasePolicy で確かめる。

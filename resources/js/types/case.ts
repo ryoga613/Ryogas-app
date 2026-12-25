@@ -6,8 +6,25 @@ export interface CaseBasics {
     referral_source: string | null;
     memo: string | null;
     status: string;
+    // 画面に出す形（12/12（日））
     viewing_date: string | null;
+    // 画面を開いたときの内見日（2027-12-12）
+    viewing_date_seen: string | null;
+    // 「内見」に進めるときに、欄に入れておく日付。過ぎた日付なら null
+    viewing_date_input: string | null;
     has_new_contact: boolean;
+}
+
+export interface CasePermissions {
+    update: boolean;
+    delete: boolean;
+}
+
+// 直すところごとの合い札。保存のときに送り返し、開いたあとにほかの人が変えていないかを確かめる
+export interface CaseVersions {
+    basics: string;
+    wish: string;
+    assignees: string;
 }
 
 export interface StatusOption {

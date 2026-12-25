@@ -1,7 +1,6 @@
-import { useRef } from 'react';
-
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
+import { useReturnFocus } from '@/hooks/use-return-focus';
 
 export interface ConfirmDialogButton {
     label: string;
@@ -40,26 +39,22 @@ export default function ConfirmDialog({
     children,
     returnFocusTo,
 }: ConfirmDialogProps) {
-    // ダイアログを開く前に選ばれていたもの（押したボタンなど）
-    const openedFrom = useRef<Element | null>(null);
+    const returnFocus = useReturnFocus(returnFocusTo);
 
     return (
         <Dialog open={open} onOpenChange={(next) => !processing && onOpenChange(next)}>
             <DialogContent
                 // 名前がとても長いときや、スマホを横にしたときも、ボタンまでスクロールできるようにする
                 className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-                // 閉じたら、もとのボタンに戻す（キーボードで操作する人が、続きから進めるように）。
-                // Radix は DialogTrigger にしか戻さないので、使っていないここでは自分で戻す
-                onOpenAutoFocus={() => {
-                    openedFrom.current = document.activeElement;
-                }}
-                onCloseAutoFocus={(event) => {
-                    event.preventDefault();
-                    const target = returnFocusTo?.current ?? openedFrom.current;
-                    if (target instanceof HTMLElement) {
-                        target.focus();
+                // 外側を押すと閉じる。ただし、ボタンに重なった知らせ（トースト）の「×」を押したときは閉じない。
+                // トーストはダイアログの外側にあるので、そのままだと、いっしょに閉じて、入力した内容が消えてしまう
+                onInteractOutside={(event) => {
+                    const pressed = event.detail.originalEvent.target;
+                    if (pressed instanceof Element && pressed.closest('[data-sonner-toaster]')) {
+                        event.preventDefault();
                     }
                 }}
+                {...returnFocus}
             >
                 {/* overflow-wrap:anywhere：長いメールアドレスなどを途中で折り返す（スマホで右にはみ出さないように） */}
                 <DialogTitle className="pr-6 leading-normal [overflow-wrap:anywhere]">{title}</DialogTitle>

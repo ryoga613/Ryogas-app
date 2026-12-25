@@ -1,9 +1,9 @@
 import { type CaseAssignee } from '@/types/case';
 import { EmptyNote, Panel } from './panel';
 
-export default function AssigneePanel({ assignees }: { assignees: CaseAssignee[] }) {
+export default function AssigneePanel({ assignees, action }: { assignees: CaseAssignee[]; action?: React.ReactNode }) {
     return (
-        <Panel title="担当者">
+        <Panel title="担当者" action={action}>
             {assignees.length === 0 ? (
                 <EmptyNote>担当者がいません。</EmptyNote>
             ) : (
