@@ -14,6 +14,8 @@ use App\Http\Requests\SyncAssigneesRequest;
 use App\Http\Requests\UpdateCaseBasicsRequest;
 use App\Models\CustomerCase;
 use App\Models\User;
+use App\Support\Audit;
+use App\Support\CaseDetails;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -47,8 +49,16 @@ class CustomerCaseController extends Controller
         $canSee = $user->isAdmin() || in_array($user->id, $request->validated('assignee_ids'), true);
         Inertia::flash('success', "{$case->nickname}を登録しました".($canSee ? '' : '。自分は担当ではないので、この案件は見られません。'));
 
-        // 案件詳細の画面（Task 16）ができたら、そちらへ移す。見られない人は、403 にならないように、ホームのままにする
-        return redirect()->route('dashboard');
+        // 見られない人を案件詳細へ移すと 403 になるので、ホームへ移す
+        return $canSee ? redirect()->route('cases.show', $case) : redirect()->route('dashboard');
+    }
+
+    public function show(CustomerCase $case, #[CurrentUser] User $user): Response
+    {
+        // お客さんの情報を、だれがいつ見たかを残す
+        Audit::record('case.viewed', $case, $user);
+
+        return Inertia::render('cases/show', CaseDetails::props($case));
     }
 
     // 下の3つは、登録したあとに直す。だれが直してよいかは、ルートの ->can(...) と CustomerCasePolicy で確かめる。

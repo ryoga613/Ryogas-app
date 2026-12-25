@@ -436,7 +436,7 @@ class RegisterCompanyTest extends TestCase
 
 入力チェック：nickname 必須・50文字まで、referral\_source 50文字まで、assignee\_ids 必須で1人以上・同じ会社の active な社員、primary\_assignee\_id 必須で assignee\_ids の中、budget 0〜10,000,000 の整数、area・layout・move\_in\_timing 255文字まで、must\_haves・memo 2,000文字まで。営業も自分を外せる（0人にはできない）。
 
-登録したあとは案件詳細へ移す。案件詳細は Task 16 で作るので、それまではホームへ戻す（Task 16 で `CustomerCaseController::store` の行き先を直す）。自分を担当に入れずに登録した営業は、案件詳細を見られず 403 になるので、Task 16 のあともホームへ移す。
+登録したあとは案件詳細へ移す（行き先は Task 16-1 でつなぐ）。自分を担当に入れずに登録した営業は、案件詳細を見られず 403 になるので、Task 16 のあともホームへ移す。
 
 1つのトランザクションで：案件（hearing、last\_action\_at 今）、担当者、希望条件（どれか入っていれば）、履歴（from null → hearing）、自動のやること `hearing`、Audit `case.created`。
 
@@ -504,16 +504,32 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 16: 案件詳細の画面
 
-**Files:** `resources/js/pages/cases/show.tsx`、`resources/js/components/app/{status-badge,status-stepper,status-sheet,wish-panel,assignee-picker,history-list}.tsx`、`CustomerCaseController@show`、Test: `tests/Feature/Cases/ShowCaseTest.php`
+大きいので、見る画面（16-1）と、直す操作（16-2）の2つの PR に分ける。
+
+#### Task 16-1: 見る画面
+
+**Files:** `app/Support/{CaseDetails,DisplayDate}.php`、`CustomerCaseController@show`、`resources/js/pages/cases/show.tsx`、`resources/js/components/app/case-details/`（欄ごとの部品）、`resources/js/types/case.ts`、Test: `tests/Feature/Cases/ShowCaseTest.php`
 
 **Interfaces:**
 
-- Produces: props：`case`（status・label・viewing\_date・has\_new\_contact）、`currentWish`、`wishes`、`assignees`、`statusHistories`、`todos`、`messages`、`applications`、`costEstimates`、`members`（担当に選べる社員）、`manualTargets`、`can`（update・delete）、`versions`（basics・wish・assignees。`CaseVersion` で作る）、`status`（session の値。`viewing-date-changed` と `case-changed` のときの文は 03 の 8章）
+- Produces: `CaseDetails::props(CustomerCase $case): array`。モデルをそのまま渡さず、画面で使う項目だけを書く（申込みの `answers` と `form_token` は DB からも読まない）
+  - props：`case`（呼び名・紹介元・メモ・status・viewing\_date・has\_new\_contact）、`statuses`（7つの value と label）、`assignees`（主担当が先）、`wishes`（新しい順。いちばん上が今の条件）、`statusHistories`（新しい順）、`openTodos`（期限の早い順、期限なしは最後）、`completedTodos`、`messages`、`applications`、`costEstimates`
+- `DisplayDate::date` / `dateTime`：画面に出す日付の形（03 の 1章）
 - 開くたびに Audit `case.viewed`
 - ルート：`GET /cases/{case}`（`->can('view', 'case')`）。`GET /cases/deleted` より下に書く（上に書くと、`deleted` が案件の id として探されて 404 になる）
+- お客さんを登録したあとの行き先を、案件詳細に変える。自分を担当から外した営業は、ホームのまま
 
-* [ ] **Step 1:** テスト：`cases/show` を返し、statusHistories が新しい順、audit\_logs に case.viewed が1行。session の `status` が画面に渡る
-* [ ] **Step 2:** 画面（03 の 8章）。ステータスのシート、内見日の変更、希望条件と履歴、担当者、削除の確認。やること・連絡・初期費用・申込みの欄は一覧だけ出す（操作は後の Task でつなぐ）→ PASS、build → コミット「案件詳細の画面」
+* [x] **Step 1:** テスト：見てよい人、`cases/show` を返す、statusHistories が新しい順、audit\_logs に case.viewed が1行、申込みの個人情報を送らない、件数が増えても DB に聞く回数が増えない
+* [x] **Step 2:** 画面（03 の 8章）。どの欄も見るだけ。操作のボタンは、つなぐ Task で足す（押しても何も起きないボタンは出さない）→ PASS、build → コミット「案件詳細の見る画面」
+
+#### Task 16-2: 直す操作
+
+**Interfaces:**
+
+- props に足す：`members`（担当に選べる社員）、`manualTargets`、`can`（update・delete）、`versions`（basics・wish・assignees。`CaseVersion` で作る）、`status`（session の値。`viewing-date-changed` と `case-changed` のときの文は 03 の 8章）、内見日の欄に入れる値（`YYYY-MM-DD`）
+
+* [ ] **Step 1:** テスト：画面に渡した合い札で保存でき、古い合い札では止まる。session の `status` が画面に渡る
+* [ ] **Step 2:** ステータスのシート、内見日の変更、基本情報、希望条件、担当者、削除の確認 → PASS、build → コミット「案件詳細で直す」
 
 ### Task 17: やること
 

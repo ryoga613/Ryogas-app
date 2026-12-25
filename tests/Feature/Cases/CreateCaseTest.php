@@ -70,9 +70,9 @@ class CreateCaseTest extends TestCase
             'layout' => '1LDK',
             'move_in_timing' => '2〜3か月以内',
             'must_haves' => '2階以上',
-        ])->assertRedirect(route('dashboard', absolute: false))->assertInertiaFlash('success', '田中さんを登録しました');
+        ])->assertInertiaFlash('success', '田中さんを登録しました')
+            ->assertRedirect(route('cases.show', $case = CustomerCase::query()->sole(), absolute: false));
 
-        $case = CustomerCase::query()->sole();
         $this->assertSame($this->sales->company_id, $case->company_id);
         $this->assertSame('田中さん', $case->nickname);
         $this->assertSame('SUUMO', $case->referral_source);
@@ -195,7 +195,7 @@ class CreateCaseTest extends TestCase
     public function test_budget_with_only_commas_is_treated_as_empty(): void
     {
         foreach ([',', '， ，'] as $budget) {
-            $this->store(['budget' => $budget])->assertRedirect(route('dashboard', absolute: false))->assertSessionHasNoErrors();
+            $this->store(['budget' => $budget])->assertRedirect()->assertSessionHasNoErrors();
         }
         $this->assertDatabaseCount('customer_wishes', 0);
     }
@@ -223,9 +223,10 @@ class CreateCaseTest extends TestCase
     // 管理者は、担当でなくても全部の案件を見られるので、知らせはふつうの文
     public function test_admin_can_register_a_case_for_others(): void
     {
-        $this->store([], $this->admin)->assertSessionHasNoErrors()->assertInertiaFlash('success', '田中さんを登録しました');
+        $response = $this->store([], $this->admin)->assertSessionHasNoErrors()->assertInertiaFlash('success', '田中さんを登録しました');
 
         $case = CustomerCase::query()->sole();
+        $response->assertRedirect(route('cases.show', $case, absolute: false));
         $this->assertSame([$this->sales->id], $case->assignees()->pluck('users.id')->all());
     }
 
