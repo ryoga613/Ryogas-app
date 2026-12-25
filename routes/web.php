@@ -45,6 +45,9 @@ Route::middleware(['auth', 'verified', 'can-use-app', 'company-member'])->group(
     // withTrashed：ふつうは削除した案件が 404 になるので、このルートだけ、削除した案件も探す
     Route::post('cases/{case}/restore', [DeletedCaseController::class, 'restore'])->withTrashed()->can('restore', 'case')->name('cases.restore');
 
+    // 案件詳細。cases/create や cases/deleted より下に書く（上に書くと、「create」などが案件の id として探されて 404 になる）
+    Route::get('cases/{case}', [CustomerCaseController::class, 'show'])->can('view', 'case')->name('cases.show');
+
     // 会社の設定（管理者だけ）。だれが何をしてよいかは、can で app/Policies/UserPolicy.php に聞く
     Route::get('settings/members', [MemberController::class, 'index'])->can('viewAny', User::class)->name('settings.members');
     Route::post('settings/join-code', JoinCodeController::class)->can('viewAny', User::class)->name('settings.join-code');
