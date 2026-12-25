@@ -2,12 +2,21 @@ import { ChevronDown } from 'lucide-react';
 
 // 案件詳細の1つの欄（やること・連絡など）。箱で囲まず、上の太い線で区切る（画面モックの1章）。
 // tabular-nums：日付や金額がたてにそろうように、数字の幅を同じにする
-export function Panel({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+interface PanelProps {
+    title: string;
+    note?: string;
+    // 見出しの右に置く「変える」などのボタン
+    action?: React.ReactNode;
+    children: React.ReactNode;
+}
+
+export function Panel({ title, note, action, children }: PanelProps) {
     return (
         <section className="border-foreground space-y-3 border-t-2 pt-3 text-[15px] tabular-nums">
-            <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-lg font-extrabold">{title}</h2>
+            <div className="flex min-h-11 items-center gap-3">
+                <h2 className="mr-auto text-lg font-extrabold">{title}</h2>
                 {note && <span className="text-muted-foreground text-sm">{note}</span>}
+                {action}
             </div>
             {children}
         </section>

@@ -524,12 +524,15 @@ class RegisterCompanyTest extends TestCase
 
 #### Task 16-2: 直す操作
 
+**Files:** `app/Support/{CaseDetails,AssignableMembers}.php`、`CustomerCaseController@show`、`resources/js/components/app/edit-dialog.tsx`、`resources/js/hooks/{use-edit-dialog,use-return-focus}.ts`、`resources/js/components/app/case-details/{case-menu,status-dialog,viewing-date-dialog,wish-dialog,assignee-dialog}.tsx`、`resources/js/components/app/case-fields/`（お客さんの登録と共通の入力欄）、Test: `tests/Feature/Cases/ShowCaseTest.php`
+
 **Interfaces:**
 
-- props に足す：`members`（担当に選べる社員）、`manualTargets`、`can`（update・delete）、`versions`（basics・wish・assignees。`CaseVersion` で作る）、`status`（session の値。`viewing-date-changed` と `case-changed` のときの文は 03 の 8章）、内見日の欄に入れる値（`YYYY-MM-DD`）
+- props に足す：`members`（`AssignableMembers::for`。担当に選べる社員）、`manualTargets`、`can`（update・delete）、`canSeeAllCases`、`versions`（basics・wish・assignees。`CaseVersion` で作る。**必ずほかのデータを読むより先に作る**）、`status`（session の値。`viewing-date-changed` と `case-changed` のときの文は 03 の 8章）、`case.viewing_date_seen`（今の内見日 `YYYY-MM-DD`）、`case.viewing_date_input`（「内見」に進めるときに欄に入れる日付。過ぎていれば null）
+- `useEditDialog` と `EditDialog`：開け閉め・保存・保存できなかったときの決まりを1か所にまとめたもの。Task 17 からの入力のダイアログでも使う
 
-* [ ] **Step 1:** テスト：画面に渡した合い札で保存でき、古い合い札では止まる。session の `status` が画面に渡る
-* [ ] **Step 2:** ステータスのシート、内見日の変更、基本情報、希望条件、担当者、削除の確認 → PASS、build → コミット「案件詳細で直す」
+* [x] **Step 1:** テスト：画面に渡した合い札で保存でき、古い合い札では止まる。session の `status` が画面に渡る。読んでいる途中でほかの人が変えても、上書きできない
+* [x] **Step 2:** ステータス、内見日の変更、基本情報、希望条件、担当者、削除の確認 → PASS、build → コミット「案件詳細で直す」
 
 ### Task 17: やること
 

@@ -23,9 +23,17 @@ final class CaseDetails
     /** @return array<string, mixed> */
     public static function props(CustomerCase $case): array
     {
+        // 合い札は、必ずほかのデータより先に作る。あとに作ると、その間にほかの人が変えたとき、
+        // 「古い内容と新しい合い札」の組になり、古い内容で上書きしても気づけない
+        $versions = [
+            'basics' => CaseVersion::basics($case),
+            'wish' => CaseVersion::wish($case),
+            'assignees' => CaseVersion::assignees($case),
+        ];
         self::load($case);
 
         return [
+            'versions' => $versions,
             'case' => [
                 'id' => $case->id,
                 'nickname' => $case->nickname,
@@ -33,6 +41,10 @@ final class CaseDetails
                 'memo' => $case->memo,
                 'status' => $case->status->value,
                 'viewing_date' => DisplayDate::date($case->viewing_date),
+                // 画面を開いたときの内見日。「内見」に進めるときに送り返してもらい、ほかの人が変えていないかを確かめる
+                'viewing_date_seen' => $case->viewing_date?->toDateString(),
+                // 「内見」に進めるときに、欄に入れておく日付。過ぎた日付は入れない
+                'viewing_date_input' => $case->viewing_date?->lt(today()) ? null : $case->viewing_date?->toDateString(),
                 'has_new_contact' => $case->has_new_contact,
             ],
             'statuses' => array_map(fn (CaseStatus $status): array => ['value' => $status->value, 'label' => $status->label()], CaseStatus::cases()),
@@ -47,6 +59,19 @@ final class CaseDetails
             'messages' => $case->messages->map(self::message(...)),
             'applications' => $case->applications->map(self::application(...)),
             'costEstimates' => $case->costEstimates->map(self::costEstimate(...)),
+        ];
+    }
+
+    /** @return array<string, mixed> 直すときに使うもの */
+    public static function editOptions(CustomerCase $case, User $user): array
+    {
+        return [
+            'members' => AssignableMembers::for($user),
+            'manualTargets' => CaseStatus::manualTargets(),
+            // ボタンを出すかどうかにだけ使う。本当に守っているのは、ルートの ->can(...)
+            'can' => ['update' => $user->can('update', $case), 'delete' => $user->can('delete', $case)],
+            // 担当でなくても見られるか。営業が自分を担当から外すとき、先に「見られなくなる」と確かめるために使う
+            'canSeeAllCases' => $user->isAdmin(),
         ];
     }
 

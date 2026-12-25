@@ -3,19 +3,29 @@ import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { type CaseBasics, type StatusHistory, type StatusOption } from '@/types/case';
 import { Fold, Panel } from './panel';
+import StatusDialog from './status-dialog';
+import ViewingDateDialog from './viewing-date-dialog';
 
 interface StatusPanelProps {
     customerCase: CaseBasics;
     statuses: StatusOption[];
     histories: StatusHistory[];
+    // 手で選べるステータスの value
+    manualTargets: string[];
+    canUpdate: boolean;
 }
 
 // 7つの段階のどこにいるかと、内見日、変えた履歴
-export default function StatusPanel({ customerCase, statuses, histories }: StatusPanelProps) {
+export default function StatusPanel({ customerCase, statuses, histories, manualTargets, canUpdate }: StatusPanelProps) {
     const currentIndex = statuses.findIndex((status) => status.value === customerCase.status);
 
     return (
-        <Panel title="ステータス">
+        <Panel
+            title="ステータス"
+            action={
+                canUpdate && <StatusDialog customerCase={customerCase} targets={statuses.filter((status) => manualTargets.includes(status.value))} />
+            }
+        >
             <ol className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 {statuses.map((status, index) => (
                     <li
@@ -36,7 +46,10 @@ export default function StatusPanel({ customerCase, statuses, histories }: Statu
                     </li>
                 ))}
             </ol>
-            <p>内見日：{customerCase.viewing_date ?? '未定'}</p>
+            <div className="flex min-h-11 items-center gap-1">
+                <p>内見日：{customerCase.viewing_date ?? '未定'}</p>
+                {canUpdate && <ViewingDateDialog customerCase={customerCase} />}
+            </div>
             {histories.length > 0 && (
                 <Fold label={`ステータスの履歴（${histories.length}）`}>
                     <ul className="divide-y">

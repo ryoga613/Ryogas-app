@@ -27,6 +27,9 @@ export function Toaster() {
                     '--normal-border': 'var(--border)',
                     '--border-radius': 'var(--radius)',
                     fontFamily: 'inherit',
+                    // ダイアログが開いている間、Radix は、ダイアログの外を全部押せなくする。
+                    // 知らせはダイアログのボタンに重なることがあるので、「×」で閉じられるように、ここだけは押せるままにする
+                    pointerEvents: 'auto',
                 } as React.CSSProperties
             }
         />
