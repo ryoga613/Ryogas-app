@@ -65,6 +65,11 @@ export interface OpenTodo {
     title: string;
     due_on: string | null;
     urgency: 'overdue' | 'today' | null;
+    // 期限の欄に入れる形（2027-12-12）
+    due_date: string | null;
+    // 手で足したものか。自動のやることは、期限だけを直せて、消せない
+    is_manual: boolean;
+    version: string;
 }
 
 export interface CompletedTodo {

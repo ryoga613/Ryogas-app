@@ -4,6 +4,7 @@ import SubmitButton from '@/components/app/submit-button';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useReturnFocus } from '@/hooks/use-return-focus';
+import { useIsSending } from '@/lib/requests';
 
 interface EditDialogProps {
     open: boolean;
@@ -37,6 +38,8 @@ export default function EditDialog({
     children,
 }: EditDialogProps) {
     const returnFocus = useReturnFocus(returnFocusTo);
+    // ダイアログの外で始めた送信（やることの追加など）の途中でも、終わるまで保存させない。理由は lib/requests.ts
+    const isSending = useIsSending();
 
     return (
         <Dialog open={open} onOpenChange={(next) => !processing && onOpenChange(next)}>
@@ -68,7 +71,7 @@ export default function EditDialog({
                                 </Button>
                             </DialogClose>
                         )}
-                        {!isStale && <SubmitButton processing={processing}>{submitLabel}</SubmitButton>}
+                        {!isStale && <SubmitButton processing={processing || isSending}>{submitLabel}</SubmitButton>}
                     </div>
                 </form>
             </DialogContent>

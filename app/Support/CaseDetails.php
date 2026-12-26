@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\CaseStatus;
+use App\Enums\TodoSource;
 use App\Enums\UserStatus;
 use App\Models\Application;
 use App\Models\CaseStatusHistory;
@@ -177,6 +178,10 @@ final class CaseDetails
                         $todo->due_date?->isPast() => 'overdue',
                         default => null,
                     },
+                    // ここから下は、直すときに使う
+                    'due_date' => $todo->due_date?->toDateString(),
+                    'is_manual' => $todo->source === TodoSource::Manual,
+                    'version' => CaseVersion::todo($todo),
                 ])
                 ->values()->all(),
             'completedTodos' => $completed

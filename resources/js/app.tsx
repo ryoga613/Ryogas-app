@@ -7,6 +7,7 @@ import { route as routeFn } from 'ziggy-js';
 
 import { Toaster } from '@/components/ui/sonner';
 import { protectHistory } from '@/lib/protect-history';
+import { setUpRequestCount } from '@/lib/requests';
 import { keepUnsavedNotice, setUpToasts } from '@/lib/toasts';
 
 declare global {
@@ -20,6 +21,7 @@ createInertiaApp({
     resolve: (name) => resolvePageComponent(`./pages/${name}.tsx`, import.meta.glob('./pages/**/*.tsx')),
     setup({ el, App, props }) {
         protectHistory(props.initialPage);
+        setUpRequestCount();
         setUpToasts();
         keepUnsavedNotice(props.initialPage.props);
 

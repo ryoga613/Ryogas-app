@@ -106,7 +106,7 @@ export default function ShowCase({
                             manualTargets={manualTargets}
                             canUpdate={can.update}
                         />
-                        <TodoPanel open={openTodos} completed={completedTodos} />
+                        <TodoPanel caseId={customerCase.id} open={openTodos} completed={completedTodos} canUpdate={can.update} />
                         <MessagePanel messages={messages} />
                     </div>
                     <div className="min-w-0 space-y-8">

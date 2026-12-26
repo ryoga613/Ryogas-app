@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { useReturnFocus } from '@/hooks/use-return-focus';
+import { useIsSending } from '@/lib/requests';
 
 export interface ConfirmDialogButton {
     label: string;
@@ -43,6 +44,8 @@ export default function ConfirmDialog({
 }: ConfirmDialogProps) {
     const returnFocus = useReturnFocus(returnFocusTo);
     const openedAt = useRef(0);
+    // ダイアログの外で始めた送信（やることの追加など）の途中でも、終わるまで実行させない。理由は lib/requests.ts
+    const isSending = useIsSending();
 
     // title も見るのは、開いたまま、次の確認に中身が替わることがあるため（承認の画面の「知らない人として報告」）
     useEffect(() => {
@@ -90,7 +93,12 @@ export default function ConfirmDialog({
                         </Button>
                     </DialogClose>
                     {buttons.map((button) => (
-                        <Button key={button.label} variant={button.variant} disabled={processing} onClick={() => runIfRead(button.onClick)}>
+                        <Button
+                            key={button.label}
+                            variant={button.variant}
+                            disabled={processing || isSending}
+                            onClick={() => runIfRead(button.onClick)}
+                        >
                             {button.label}
                         </Button>
                     ))}

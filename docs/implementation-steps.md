@@ -537,15 +537,15 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 17: やること
 
-**Files:** `app/Actions/Cases/{AddTodo,ToggleTodo,UpdateTodo,DeleteTodo}.php`、`app/Http/Controllers/TodoController.php`、`resources/js/components/app/todo-list.tsx`、Test: `tests/Feature/Cases/TodoTest.php`
+**Files:** `app/Actions/Cases/{AddTodo,SetTodoCompleted,UpdateTodo,DeleteTodo,LockTodo}.php`、`app/Policies/TodoPolicy.php`、`app/Http/Controllers/TodoController.php`、FormRequest 4つ、`resources/js/lib/requests.ts`（送っている途中かどうかを数える）、`resources/js/components/app/{todo-list,todo-add-form,todo-dialogs}.tsx`、`resources/js/hooks/use-todo-editing.ts`、Test: `tests/Feature/Cases/TodoTest.php`
 
 **Interfaces:**
 
-- Produces: `AddTodo::handle(CustomerCase $case, User $by, string $title, ?string $dueDate): Todo`、`ToggleTodo::handle(Todo $todo, User $by): Todo`、`UpdateTodo::handle(Todo $todo, User $by, array $data): Todo`（自動のやることも期限を直せる。予定がずれたときはここで直す）、`DeleteTodo::handle(Todo $todo, User $by): void`（手で足したものだけ）。どれも案件の `touchLastAction()`
-- ルート：`POST /cases/{case}/todos`、`PATCH /todos/{todo}`、`POST /todos/{todo}/toggle`、`DELETE /todos/{todo}`
+- Produces: `AddTodo::handle(CustomerCase $case, User $by, string $title, ?string $dueDate): Todo`、`SetTodoCompleted::handle(Todo $todo, User $by, bool $completed): bool`（変えたら true）、`UpdateTodo::handle(Todo $todo, User $by, array $data, string $version): bool`（自動のやることは期限だけ。予定がずれたときはここで直す。`$version` は `CaseVersion::todo()`）、`DeleteTodo::handle(Todo $todo, User $by, string $version): void`（手で足したものだけ。`TodoPolicy::delete`）。案件の `touchLastAction()` は、足したときと完了にしたときだけ
+- ルート：`POST /cases/{case}/todos`、`PATCH /todos/{todo}`、`PUT /todos/{todo}/completion`、`DELETE /todos/{todo}`
 
-* [ ] **Step 1:** テスト：追加で source manual・created\_by。完了で completed\_at、もう一度で null。期限なしでも追加できる。title が空・100文字超はエラー。自動のやることは消せない（403）。担当でない営業は 403、ほかの会社のやることは 404
-* [ ] **Step 2:** FAIL → 作る → PASS。案件詳細につなぐ（未完了は期限順、完了は「完了したもの」にたたむ）→ コミット「やること」
+* [x] **Step 1:** テスト：追加で source manual・created\_by。完了で completed\_at、2回続けても変わらず、未完了に戻すと null。期限なしでも追加できる。title が空・100文字超はエラー。自動のやることは消せない（403）。担当でない営業は 403、ほかの会社のやることは 404
+* [x] **Step 2:** FAIL → 作る → PASS。案件詳細につなぐ（未完了は期限順、完了は「完了したもの」にたたむ）→ コミット「やること」
 
 ### Task 18: 連絡と定型文
 

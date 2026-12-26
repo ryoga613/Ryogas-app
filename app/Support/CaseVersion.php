@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\CaseAssignee;
 use App\Models\CustomerCase;
+use App\Models\Todo;
 
 /**
  * 案件の「合い札」。今の内容から作る短い文字で、内容が変わると、合い札も変わる。
@@ -35,6 +36,12 @@ final class CaseVersion
             ->orderBy('user_id')->get()
             ->mapWithKeys(fn (CaseAssignee $assignee): array => [$assignee->user_id => $assignee->is_primary])
             ->all();
+    }
+
+    // 完了にしたかどうかも入れる。ほかの人が終えたやることを、知らずに直さないように
+    public static function todo(Todo $todo): string
+    {
+        return self::hash([$todo->title, $todo->due_date?->toDateString(), $todo->completed_at !== null]);
     }
 
     /** @param  array<mixed>  $values */
