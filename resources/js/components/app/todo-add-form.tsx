@@ -23,12 +23,23 @@ export default function TodoAddForm({ caseId, disabled }: TodoAddFormProps) {
             return;
         }
         const element = event.currentTarget;
+        const sent = form.data;
+        const focusedWhenSent = document.activeElement;
 
         form.post(route('cases.todos.store', caseId), {
             preserveScroll: true,
             onSuccess: () => {
-                form.reset();
-                titleInput.current?.focus();
+                // 答えを待つ間に、次のやることを打ち始めていることがある。送ったときから変わっていない欄だけを空にする
+                form.setData((now) => ({
+                    title: now.title === sent.title ? '' : now.title,
+                    due_date: now.due_date === sent.due_date ? '' : now.due_date,
+                }));
+                // 期限の欄やダイアログに移っていたら、動かさない。
+                // contains：押したボタンは送る間に選べなくなり、位置はこのフォームを囲むもの（body か、やることの一覧）に移っている
+                const focused = document.activeElement;
+                if (focused === null || focused === focusedWhenSent || focused.contains(element)) {
+                    titleInput.current?.focus();
+                }
             },
             onError: (errors) => focusFirstError(element, errors),
         });
