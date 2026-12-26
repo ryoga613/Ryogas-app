@@ -21,7 +21,8 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-// 会社設定の社員タブ（管理者だけ）。だれが何をしてよいかは、ルートの ->can(...) と UserPolicy で確かめる
+// 会社設定の社員タブ（管理者だけ）。だれが何をしてよいかは、ルートの ->can(...) と UserPolicy で確かめる。
+// 引数の $user は操作される社員（URL の ID の人）、$admin は操作する管理者（ログインしている人）
 class MemberController extends Controller
 {
     public function index(Request $request, #[CurrentUser] User $admin): Response
@@ -95,8 +96,8 @@ class MemberController extends Controller
 
     public function update(
         UpdateMemberRequest $request,
-        User $user,
-        #[CurrentUser] User $admin,
+        User $user, // 変えられる社員（URL の ID の人）
+        #[CurrentUser] User $admin, // 変える管理者（ログインしている人）
         ChangeMemberRole $changeRole,
         ChangeTakkenNumber $changeTakkenNumber,
     ): RedirectResponse {
