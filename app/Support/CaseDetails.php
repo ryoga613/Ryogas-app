@@ -3,6 +3,9 @@
 namespace App\Support;
 
 use App\Enums\CaseStatus;
+use App\Enums\Counterpart;
+use App\Enums\MessageChannel;
+use App\Enums\MessageDirection;
 use App\Enums\TodoSource;
 use App\Enums\UserStatus;
 use App\Models\Application;
@@ -22,7 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 final class CaseDetails
 {
     /** @return array<string, mixed> */
-    public static function props(CustomerCase $case): array
+    public static function props(CustomerCase $case, User $user): array
     {
         // 合い札は、必ずほかのデータより先に作る。あとに作ると、その間にほかの人が変えたとき、
         // 「古い内容と新しい合い札」の組になり、古い内容で上書きしても気づけない
@@ -48,7 +51,7 @@ final class CaseDetails
                 'viewing_date_input' => $case->viewing_date?->lt(today()) ? null : $case->viewing_date?->toDateString(),
                 'has_new_contact' => $case->has_new_contact,
             ],
-            'statuses' => array_map(fn (CaseStatus $status): array => ['value' => $status->value, 'label' => $status->label()], CaseStatus::cases()),
+            'statuses' => self::options(CaseStatus::cases()),
             'assignees' => self::assignees($case),
             'wishes' => $case->wishes->map(fn (CustomerWish $wish): array => [
                 ...$wish->only(['id', 'budget', 'area', 'layout', 'move_in_timing', 'must_haves']),
@@ -57,7 +60,7 @@ final class CaseDetails
             ]),
             'statusHistories' => $case->statusHistories->map(self::statusHistory(...)),
             ...self::todos($case),
-            'messages' => $case->messages->map(self::message(...)),
+            'messages' => $case->messages->map(fn (Message $message): array => self::message($message, $user)),
             'applications' => $case->applications->map(self::application(...)),
             'costEstimates' => $case->costEstimates->map(self::costEstimate(...)),
         ];
@@ -69,11 +72,27 @@ final class CaseDetails
         return [
             'members' => AssignableMembers::for($user),
             'manualTargets' => CaseStatus::manualTargets(),
+            'messageOptions' => [
+                'counterpart' => self::options(Counterpart::cases()),
+                'direction' => self::options(MessageDirection::cases()),
+                'channel' => self::options(MessageChannel::handwritten()),
+            ],
             // ボタンを出すかどうかにだけ使う。本当に守っているのは、ルートの ->can(...)
             'can' => ['update' => $user->can('update', $case), 'delete' => $user->can('delete', $case)],
             // 担当でなくても見られるか。営業が自分を担当から外すとき、先に「見られなくなる」と確かめるために使う
             'canSeeAllCases' => $user->isAdmin(),
         ];
+    }
+
+    /**
+     * @param  list<CaseStatus|Counterpart|MessageDirection|MessageChannel>  $cases
+     * @return list<array{value: string, label: string}>
+     */
+    private static function options(array $cases): array
+    {
+        return array_map(fn (CaseStatus|Counterpart|MessageDirection|MessageChannel $case): array => [
+            'value' => $case->value, 'label' => $case->label(),
+        ], $cases);
     }
 
     // 名前などを1件ずつ DB に聞かないように、まとめて読んでおく
@@ -107,7 +126,7 @@ final class CaseDetails
     }
 
     /** @return array<string, mixed> */
-    private static function message(Message $message): array
+    private static function message(Message $message, User $user): array
     {
         return [
             'id' => $message->id,
@@ -117,6 +136,14 @@ final class CaseDetails
             'counterpart' => $message->counterpart->label(),
             'body' => $message->body,
             'creator_name' => $message->creator?->name,
+            // 直すときに欄に入れる値。直せない記録（ほかの人のもの・自動のもの）なら null
+            'edit' => $message->isWrittenBy($user) ? [
+                'counterpart' => $message->counterpart->value,
+                'direction' => $message->direction->value,
+                'channel' => $message->channel->value,
+                'occurred_at' => $message->occurred_at->format('Y-m-d\TH:i'),
+                'body' => $message->body,
+            ] : null,
         ];
     }
 

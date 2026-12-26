@@ -547,21 +547,23 @@ class RegisterCompanyTest extends TestCase
 * [x] **Step 1:** テスト：追加で source manual・created\_by。完了で completed\_at、2回続けても変わらず、未完了に戻すと null。期限なしでも追加できる。title が空・100文字超はエラー。自動のやることは消せない（403）。担当でない営業は 403、ほかの会社のやることは 404
 * [x] **Step 2:** FAIL → 作る → PASS。案件詳細につなぐ（未完了は期限順、完了は「完了したもの」にたたむ）→ コミット「やること」
 
-### Task 18: 連絡と定型文
+### Task 18-1: 連絡の記録
 
-**Files:** `app/Actions/Cases/{RecordContact,UpdateMessage,DeleteMessage,RecordTemplateCopy}.php`、`app/Support/TemplateMessage.php`、`app/Policies/MessagePolicy.php`、`app/Http/Controllers/MessageController.php`、`resources/js/components/app/{message-list,contact-sheet,template-sheet}.tsx`、Test: `tests/Feature/Cases/MessageTest.php`、`tests/Unit/TemplateMessageTest.php`
+定型文は、差し込む物件の画面（Task 25）がまだないので、18-2 として Task 25 のあとに作る。
+
+**Files:** `app/Actions/Cases/{RecordMessage,UpdateMessage,DeleteMessage,UndoReply,LockMessage}.php`、`app/Policies/MessagePolicy.php`、`app/Http/Controllers/MessageController.php`、FormRequest 2つ（決まりは `Concerns/HasMessageFields.php`）、`resources/js/components/app/{contact-buttons,radio-row}.tsx`、`resources/js/components/app/case-details/{message-panel,message-dialogs}.tsx`、`resources/js/hooks/{use-message-editing,use-rescue-focus}.ts`、Test: `tests/Feature/Cases/MessageTest.php`
 
 **Interfaces:**
 
 - Produces:
-  - `RecordContact::handle(CustomerCase $case, User $by, string $kind, array $data = []): Message`（kind は `contact`・`replied`・`memo`。行の中身は 02 の messages の表）。どれも `touchLastAction()`
-  - `MessagePolicy::update/delete(User $u, Message $m): bool`（created\_by が本人で is\_auto false）
-  - `TemplateMessage::build(string $type, CustomerCase $case, Property $property, User $by): string`（type は `vacancy`・`application`・`screening`。文面は 01 の 7章）
-  - `RecordTemplateCopy::handle(CustomerCase $case, Property $property, User $by, string $type, Counterpart $to): Message`
-- ルート：`POST /cases/{case}/messages`、`PATCH /messages/{message}`、`DELETE /messages/{message}`、`GET /cases/{case}/templates/{type}?property=`（文面を返す）、`POST /cases/{case}/templates/{type}/copied`
+  - `RecordMessage::contact(CustomerCase $case, User $by, ?string $body): Message`、`reply(CustomerCase $case, User $by): array{Message, bool}`（2つ目は、印を外したら true）、`memo(CustomerCase $case, User $by, array $data): Message`。行の中身は 02 の messages の表。どれも `touchLastAction()`
+  - `UpdateMessage::handle(Message $message, User $by, array $data): void`、`DeleteMessage::handle(Message $message, User $by): void`、`UndoReply::handle(Message $message, User $by): bool`（「返信した」を消して印を戻す。あとからだれかが返信していたら、印はつけずに false。前の日時のメモは返信と数えない）。どれも `touchLastAction()` はしない
+  - `MessagePolicy::update/delete`（案件を変えてよい人のうち、`Message::isWrittenBy()` の人だけ）
+  - `contact-buttons.tsx`：「連絡あり」「返信した」。ホーム（Task 20）でも使う
+- ルート：`POST /cases/{case}/messages`（`kind` は `contact`・`replied`・`memo`）、`PATCH /messages/{message}`、`DELETE /messages/{message}`、`DELETE /messages/{message}/reply`（元に戻す）
 
-* [ ] **Step 1:** テスト：contact で has\_new\_contact true（文面なしなら body「連絡あり」）、replied で false、memo は body 必須で has\_new\_contact を変えない。ほかの人のメモ・自動の記録は直せない（403）。TemplateMessage の空室確認の全文が 01 の文面と同じ（会社名・名前・物件名・部屋番号が入る）。コピーで counterpart management\_company の送信の記録が1件
-* [ ] **Step 2:** FAIL → 作る → PASS。案件詳細につなぐ → コミット「連絡と定型文」
+* [x] **Step 1:** テスト：contact で has\_new\_contact true（文面なしなら body「連絡あり」）、replied で false、memo は body 必須で has\_new\_contact を変えない。ほかの人の記録・自動の記録は直せない（403）。元に戻すと印が戻る。あとからだれかが返信していたら戻らない
+* [x] **Step 2:** FAIL → 作る → PASS。案件詳細につなぐ → コミット「連絡の記録」
 
 ### Task 19: 急ぎ順の点数とホームの一覧
 
@@ -697,6 +699,20 @@ class InitialCostCalculatorTest extends TestCase
 
 - [ ] **Step 1:** テスト：登録・更新、敷金「1か月」で 80,000 が保存される、検索・ページ送り、ほかの会社の物件は 404、ほかの会社の管理会社は選べない、申込みのある物件は消せない
 - [ ] **Step 2:** FAIL → 作る（03 の 9・10章）→ PASS → コミット「物件」
+
+### Task 18-2: 管理会社への定型文
+
+**Files:** `app/Actions/Cases/RecordTemplateCopy.php`、`app/Support/TemplateMessage.php`、定型文の Controller と画面、Test: `tests/Unit/TemplateMessageTest.php`、`tests/Feature/Cases/TemplateTest.php`
+
+**Interfaces:**
+
+- Produces:
+  - `TemplateMessage::build(string $type, CustomerCase $case, Property $property, User $by): string`（type は `vacancy`・`application`・`screening`。文面は 01 の 7章）
+  - `RecordTemplateCopy::handle(CustomerCase $case, Property $property, User $by, string $type, Counterpart $to): Message`
+- ルート：`GET /cases/{case}/templates/{type}?property=`（文面を返す）、`POST /cases/{case}/templates/{type}/copied`
+
+* [ ] **Step 1:** テスト：TemplateMessage の空室確認の全文が 01 の文面と同じ（会社名・名前・物件名・部屋番号が入る）。コピーで counterpart management\_company の送信の記録が1件
+* [ ] **Step 2:** FAIL → 作る → PASS。案件詳細につなぐ → コミット「管理会社への定型文」
 
 ### Task 26: 見積もりの保存と送る文面
 

@@ -1,12 +1,13 @@
 import { router } from '@inertiajs/react';
 import { Pencil } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { EmptyNote, Fold } from '@/components/app/case-details/panel';
 import TodoAddForm from '@/components/app/todo-add-form';
 import TodoDialogs from '@/components/app/todo-dialogs';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { useRescueFocus } from '@/hooks/use-rescue-focus';
 import { useTodoEditing } from '@/hooks/use-todo-editing';
 import { useIsSending } from '@/lib/requests';
 import { cn } from '@/lib/utils';
@@ -56,13 +57,6 @@ function TodoCheck({ title, checked, disabled, onChange }: TodoCheckProps) {
     );
 }
 
-// キーボードの位置がなくなったか。トーストの［元に戻す］を押したときも、トーストがこのあとすぐ消えるので、なくなったとみなす
-function isFocusLost(): boolean {
-    const focused = document.activeElement;
-
-    return focused === null || focused === document.body || focused.closest('[data-sonner-toaster]') !== null;
-}
-
 // 1つの案件のやること。完了にする・足す・直す・消す
 export default function TodoList({ caseId, open, completed, canUpdate }: TodoListProps) {
     const list = useRef<HTMLDivElement>(null);
@@ -71,17 +65,8 @@ export default function TodoList({ caseId, open, completed, canUpdate }: TodoLis
     const editing = useTodoEditing();
     const isSending = useIsSending();
 
-    // 押したチェックは、別の一覧へ移ってなくなる。キーボードで操作する人が、画面の一番上からやり直しにならないように、一覧に戻す。
-    // ほかの欄に打ち始めていたら動かさない。はじめに開いたときも動かさない
-    const openIds = open.map((todo) => todo.id).join();
-    const handled = useRef({ openIds, savingId });
-    useEffect(() => {
-        const isChanged = handled.current.openIds !== openIds || handled.current.savingId !== savingId;
-        handled.current = { openIds, savingId };
-        if (isChanged && savingId === null && isFocusLost()) {
-            list.current?.focus({ preventScroll: true });
-        }
-    }, [openIds, savingId]);
+    // 押したチェックは、別の一覧へ移ってなくなる。savingId も見るのは、通信が切れて一覧が変わらなかったときにも戻すため
+    useRescueFocus(list, `${savingId ?? ''}/${open.map((todo) => todo.id).join()}`);
 
     // 知らせは、サーバーの結果を見て lib/toasts.ts が出す。答えが返っただけでは、できたとは限らない（ログイン画面へ移されたときなど）
     const setCompleted = (id: string, isCompleted: boolean) => {

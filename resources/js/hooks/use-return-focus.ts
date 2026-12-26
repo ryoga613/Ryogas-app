@@ -3,7 +3,7 @@ import { type RefObject, useRef } from 'react';
 /**
  * ダイアログを閉じたら、もとのボタンに戻す（キーボードで操作する人が、続きから進めるように）。返した2つを DialogContent に渡す。
  * Radix は DialogTrigger にしか戻さないので、使っていないところでは自分で戻す。
- * 選択肢を選んで開くときは、その選択肢がもう画面にないので、戻る先を target で渡す
+ * 選択肢を選んで開くときや、一覧の行を消したときは、押したものがもう画面にないので、そのときに戻る先を target で渡す
  */
 export function useReturnFocus(target?: RefObject<HTMLElement | null>) {
     // ダイアログを開く前に選ばれていたもの（押したボタンなど）
@@ -15,10 +15,11 @@ export function useReturnFocus(target?: RefObject<HTMLElement | null>) {
         },
         onCloseAutoFocus: (event: Event) => {
             event.preventDefault();
-            const element = target?.current ?? openedFrom.current;
-            if (element instanceof HTMLElement) {
-                element.focus();
-            }
+            const from = openedFrom.current;
+            // isConnected：まだ画面にあるか。body は、何も選ばれていなかったという意味
+            const isFromLeft = from instanceof HTMLElement && from.isConnected && from !== document.body;
+            const element = isFromLeft ? from : target?.current;
+            element?.focus();
         },
     };
 }

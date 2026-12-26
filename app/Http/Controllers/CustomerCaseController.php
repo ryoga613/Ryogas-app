@@ -52,7 +52,7 @@ class CustomerCaseController extends Controller
         Audit::record('case.viewed', $case, $user);
 
         return Inertia::render('cases/show', [
-            ...CaseDetails::props($case),
+            ...CaseDetails::props($case, $user),
             ...CaseDetails::editOptions($case, $user),
             // 保存できなかった理由（case-changed・viewing-date-changed）。文は画面側に書く
             'status' => $request->session()->get('status'),

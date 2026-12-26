@@ -86,7 +86,22 @@ export interface CaseMessage {
     counterpart: string;
     body: string;
     creator_name: string | null;
+    // 直すときに欄に入れる値。直せない記録（ほかの人のもの・自動のもの）なら null
+    edit: MessageValues | null;
 }
+
+// type：useForm に渡すため（interface だと、型が合わない）
+export type MessageValues = {
+    counterpart: string;
+    direction: string;
+    channel: string;
+    // 日時の欄に入れる形（2027-12-10T15:00）
+    occurred_at: string;
+    body: string;
+};
+
+// メモを書くときの選択肢
+export type MessageOptions = Record<'counterpart' | 'direction' | 'channel', StatusOption[]>;
 
 export interface CaseApplication {
     id: string;

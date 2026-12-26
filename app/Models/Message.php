@@ -52,6 +52,12 @@ class Message extends Model
         ];
     }
 
+    // その人が手で書いた記録か（アプリが自動でつけた記録は、だれのものでもない）
+    public function isWrittenBy(User $user): bool
+    {
+        return ! $this->is_auto && $this->created_by === $user->id;
+    }
+
     /** @return BelongsTo<CustomerCase, $this> */
     public function customerCase(): BelongsTo
     {
