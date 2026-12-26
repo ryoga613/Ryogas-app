@@ -17,16 +17,16 @@ use Inertia\Inertia;
 // 案件のステータスと内見日を変える。だれが変えてよいかは、ルートの ->can(...) と CustomerCasePolicy で確かめる
 class CaseStatusController extends Controller
 {
-    public function update(
-        ChangeCaseStatusRequest $request,
-        CustomerCase $case,
-        #[CurrentUser] User $user,
-        ChangeCaseStatus $changeStatus,
-        SetViewingDate $setViewingDate,
-    ): RedirectResponse {
+    public function __construct(
+        private readonly ChangeCaseStatus $changeStatus, // ステータスを変える処理
+        private readonly SetViewingDate $setViewingDate, // 内見日だけを変える処理
+    ) {}
+
+    public function update(ChangeCaseStatusRequest $request, CustomerCase $case, #[CurrentUser] User $user): RedirectResponse
+    {
         // ほかの人が先に変えていたら、CaseChangedException（ステータス）か ViewingDateChangedException（内見日）が、
         // 理由を持って元の画面に戻す
-        [$message, $isNoteSaved] = $this->change($request, $case, $user, $changeStatus, $setViewingDate);
+        [$message, $isNoteSaved] = $this->change($request, $case, $user);
 
         if ($message !== null) {
             Inertia::flash('success', $message);
@@ -35,13 +35,9 @@ class CaseStatusController extends Controller
         return $isNoteSaved ? back() : back()->with('status', 'note-not-saved');
     }
 
-    public function updateViewingDate(
-        SetViewingDateRequest $request,
-        CustomerCase $case,
-        #[CurrentUser] User $user,
-        SetViewingDate $setViewingDate,
-    ): RedirectResponse {
-        $setViewingDate->handle($case, $user, $request->viewingDate(), $request->viewingDateSeen());
+    public function updateViewingDate(SetViewingDateRequest $request, CustomerCase $case, #[CurrentUser] User $user): RedirectResponse
+    {
+        $this->setViewingDate->handle($case, $user, $request->viewingDate(), $request->viewingDateSeen());
 
         Inertia::flash('success', '内見日を保存しました。');
 
@@ -52,19 +48,14 @@ class CaseStatusController extends Controller
      * @return array{string|null, bool} 変えたことを知らせる文（もうその状態だったときは、何も変えていないので null）と、
      *                                  書いた理由が履歴に残っているか
      */
-    private function change(
-        ChangeCaseStatusRequest $request,
-        CustomerCase $case,
-        User $user,
-        ChangeCaseStatus $changeStatus,
-        SetViewingDate $setViewingDate,
-    ): array {
+    private function change(ChangeCaseStatusRequest $request, CustomerCase $case, User $user): array
+    {
         $to = CaseStatus::from($request->validated('to'));
         $viewingDate = $request->viewingDate();
 
         // 2つの処理の間に、ほかの人が内見日を変えられないように、まとめて1つのトランザクションにする
-        return DB::transaction(function () use ($request, $case, $user, $changeStatus, $setViewingDate, $to, $viewingDate): array {
-            $changed = $changeStatus->handle(
+        return DB::transaction(function () use ($request, $case, $user, $to, $viewingDate): array {
+            $changed = $this->changeStatus->handle(
                 $case,
                 $to,
                 $user,
@@ -80,7 +71,7 @@ class CaseStatusController extends Controller
 
             // ほかの人が先に「内見」にしていても、入れてもらった内見日は捨てずに保存する。
             // 空なら何もしない（過ぎた内見日は欄に最初から入らないので、消すつもりがなくても空で届くため）
-            $dateSaved = $viewingDate !== null && $setViewingDate->handle($case, $user, $viewingDate, $request->viewingDateSeen());
+            $dateSaved = $viewingDate !== null && $this->setViewingDate->handle($case, $user, $viewingDate, $request->viewingDateSeen());
 
             return [$dateSaved ? '内見日を保存しました。' : null, $this->isNoteSaved($case, $user, $to, $request->validated('note'))];
         });
