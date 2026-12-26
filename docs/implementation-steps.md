@@ -537,11 +537,11 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 17: やること
 
-**Files:** `app/Actions/Cases/{AddTodo,SetTodoCompleted,UpdateTodo,DeleteTodo,LockTodo}.php`、`app/Policies/TodoPolicy.php`、`app/Http/Controllers/TodoController.php`、FormRequest 3つ、`resources/js/components/app/{todo-list,todo-add-form,todo-dialogs}.tsx`、`resources/js/hooks/use-todo-editing.ts`、Test: `tests/Feature/Cases/TodoTest.php`
+**Files:** `app/Actions/Cases/{AddTodo,SetTodoCompleted,UpdateTodo,DeleteTodo,LockTodo}.php`、`app/Policies/TodoPolicy.php`、`app/Http/Controllers/TodoController.php`、FormRequest 4つ、`resources/js/lib/requests.ts`（送っている途中かどうかを数える）、`resources/js/components/app/{todo-list,todo-add-form,todo-dialogs}.tsx`、`resources/js/hooks/use-todo-editing.ts`、Test: `tests/Feature/Cases/TodoTest.php`
 
 **Interfaces:**
 
-- Produces: `AddTodo::handle(CustomerCase $case, User $by, string $title, ?string $dueDate): Todo`、`SetTodoCompleted::handle(Todo $todo, User $by, bool $completed): bool`（変えたら true）、`UpdateTodo::handle(Todo $todo, User $by, array $data, string $version): bool`（自動のやることは期限だけ。予定がずれたときはここで直す。`$version` は `CaseVersion::todo()`）、`DeleteTodo::handle(Todo $todo, User $by): void`（手で足したものだけ。`TodoPolicy::delete`）。案件の `touchLastAction()` は、足したときと完了にしたときだけ
+- Produces: `AddTodo::handle(CustomerCase $case, User $by, string $title, ?string $dueDate): Todo`、`SetTodoCompleted::handle(Todo $todo, User $by, bool $completed): bool`（変えたら true）、`UpdateTodo::handle(Todo $todo, User $by, array $data, string $version): bool`（自動のやることは期限だけ。予定がずれたときはここで直す。`$version` は `CaseVersion::todo()`）、`DeleteTodo::handle(Todo $todo, User $by, string $version): void`（手で足したものだけ。`TodoPolicy::delete`）。案件の `touchLastAction()` は、足したときと完了にしたときだけ
 - ルート：`POST /cases/{case}/todos`、`PATCH /todos/{todo}`、`PUT /todos/{todo}/completion`、`DELETE /todos/{todo}`
 
 * [x] **Step 1:** テスト：追加で source manual・created\_by。完了で completed\_at、2回続けても変わらず、未完了に戻すと null。期限なしでも追加できる。title が空・100文字超はエラー。自動のやることは消せない（403）。担当でない営業は 403、ほかの会社のやることは 404

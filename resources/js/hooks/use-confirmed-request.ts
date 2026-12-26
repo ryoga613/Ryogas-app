@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { isUnknownResult, startOwnNotice } from '@/lib/toasts';
+import { isUnknownResult, showFailureToast, startOwnNotice } from '@/lib/toasts';
 
 interface ConfirmedRequest {
     url: string;
@@ -52,7 +52,13 @@ export function useConfirmedRequest() {
                 setProcessing(true);
                 setError(null);
             },
-            onSuccess: close,
+            onSuccess: (page) => {
+                close();
+                // 確かめている間に、ほかの人が変えていた（app/Exceptions/CaseChangedException.php）
+                if (page.props.status === 'case-changed') {
+                    showFailureToast('ほかの人が先に変えたので、実行していません。今の内容を確かめてください。');
+                }
+            },
             onError: close,
             onFinish: () => {
                 stopListening();

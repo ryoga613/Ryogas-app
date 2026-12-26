@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { toast } from 'sonner';
 
+import { runWhenIdle } from '@/lib/requests';
 import { findUnsavedNotice } from '@/lib/unsaved-notices';
 
 // 今出ている「できませんでした」の番号。
@@ -96,6 +97,14 @@ function showUnknownResult(method?: string): void {
     }
 }
 
+// やることを完了にした知らせ。サーバーが本当に変えたときだけ届く（TodoController::setCompleted）
+function showTodoCompleted(todoId: string): void {
+    const reopen = () => router.put(route('todos.completion', todoId), { completed: false }, { preserveScroll: true });
+
+    // 押しまちがいに気づいてから押せるように、ふつうの知らせ（4秒）より長く出す
+    toast.success('完了にしました', { duration: 8000, action: { label: '元に戻す', onClick: () => runWhenIdle(reopen) } });
+}
+
 const submitErrorMessages: Record<number, string> = {
     403: 'この操作をする権限がないため、操作できませんでした。',
     404: '相手のデータがもうないため、操作できませんでした。画面を読みこみ直して、確かめてください。',
@@ -107,15 +116,22 @@ const submitErrorMessages: Record<number, string> = {
  * どの画面でも使う、トースト（画面の下に出る知らせ）の準備。
  *
  * うまくいった知らせは、サーバーが Inertia::flash('success', '停止しました。') で送る。
+ * 何も変えなかったときは 'info' で送る。
  * flash は1回だけ届き、履歴に残らない。ふつうの props で送ると、「戻る」のたびにまた出てしまう。
  * 操作できなかった理由をサーバーが送るときは、消えると見落とすので、トーストではなく画面の中に出す（ResultMessage）
  */
 export function setUpToasts(): void {
     router.on('flash', (event) => {
-        const { success } = event.detail.flash;
+        const { success, info, completedTodo } = event.detail.flash;
 
         if (typeof success === 'string') {
             toast.success(success);
+        }
+        if (typeof info === 'string') {
+            toast.info(info);
+        }
+        if (typeof completedTodo === 'string') {
+            showTodoCompleted(completedTodo);
         }
     });
 

@@ -1,7 +1,6 @@
 import { router } from '@inertiajs/react';
 import { Pencil } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { useEffect, useRef, useState } from 'react';
 
 import { EmptyNote, Fold } from '@/components/app/case-details/panel';
 import TodoAddForm from '@/components/app/todo-add-form';
@@ -9,6 +8,7 @@ import TodoDialogs from '@/components/app/todo-dialogs';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useTodoEditing } from '@/hooks/use-todo-editing';
+import { useIsSending } from '@/lib/requests';
 import { cn } from '@/lib/utils';
 import { type CompletedTodo, type OpenTodo } from '@/types/case';
 
@@ -56,37 +56,39 @@ function TodoCheck({ title, checked, disabled, onChange }: TodoCheckProps) {
     );
 }
 
+// キーボードの位置がなくなったか。トーストの［元に戻す］を押したときも、トーストがこのあとすぐ消えるので、なくなったとみなす
+function isFocusLost(): boolean {
+    const focused = document.activeElement;
+
+    return focused === null || focused === document.body || focused.closest('[data-sonner-toaster]') !== null;
+}
+
 // 1つの案件のやること。完了にする・足す・直す・消す
 export default function TodoList({ caseId, open, completed, canUpdate }: TodoListProps) {
     const list = useRef<HTMLDivElement>(null);
     // 完了（未完了）にしている途中のやること。答えが返る前に、見た目だけ先に変える
     const [savingId, setSavingId] = useState<string | null>(null);
-    const [isAdding, setIsAdding] = useState(false);
     const editing = useTodoEditing();
-    // 送っている間は、ほかの操作を止める。Inertia は、次を送ると前の答えを待たなくなり、できたかどうかを知らせられないため
-    const isBusy = savingId !== null || isAdding;
+    const isSending = useIsSending();
 
+    // 押したチェックは、別の一覧へ移ってなくなる。キーボードで操作する人が、画面の一番上からやり直しにならないように、一覧に戻す。
+    // ほかの欄に打ち始めていたら動かさない。はじめに開いたときも動かさない
+    const openIds = open.map((todo) => todo.id).join();
+    const handled = useRef({ openIds, savingId });
+    useEffect(() => {
+        const isChanged = handled.current.openIds !== openIds || handled.current.savingId !== savingId;
+        handled.current = { openIds, savingId };
+        if (isChanged && savingId === null && isFocusLost()) {
+            list.current?.focus({ preventScroll: true });
+        }
+    }, [openIds, savingId]);
+
+    // 知らせは、サーバーの結果を見て lib/toasts.ts が出す。答えが返っただけでは、できたとは限らない（ログイン画面へ移されたときなど）
     const setCompleted = (id: string, isCompleted: boolean) => {
         router.put(
             route('todos.completion', id),
             { completed: isCompleted },
-            {
-                preserveScroll: true,
-                onStart: () => setSavingId(id),
-                onSuccess: () => {
-                    if (isCompleted) {
-                        // 押しまちがいに気づいてから押せるように、ふつうの知らせ（4秒）より長く出す
-                        toast.success('完了にしました', { duration: 8000, action: { label: '元に戻す', onClick: () => setCompleted(id, false) } });
-                    } else {
-                        toast.success('未完了に戻しました');
-                    }
-                },
-                onFinish: () => {
-                    setSavingId(null);
-                    // 押したチェックは別の一覧へ移ってなくなる。キーボードで操作する人が、画面の一番上からやり直しにならないように
-                    list.current?.focus({ preventScroll: true });
-                },
-            },
+            { preserveScroll: true, onStart: () => setSavingId(id), onFinish: () => setSavingId(null) },
         );
     };
 
@@ -102,7 +104,7 @@ export default function TodoList({ caseId, open, completed, canUpdate }: TodoLis
                                 <TodoCheck
                                     title={todo.title}
                                     checked={savingId === todo.id}
-                                    disabled={isBusy}
+                                    disabled={isSending}
                                     onChange={() => setCompleted(todo.id, true)}
                                 />
                             ) : (
@@ -114,7 +116,7 @@ export default function TodoList({ caseId, open, completed, canUpdate }: TodoLis
                                     variant="ghost"
                                     size="icon"
                                     className="-ml-2"
-                                    disabled={isBusy}
+                                    disabled={isSending}
                                     aria-label={`「${todo.title}」を直す`}
                                     onClick={() => editing.start(todo)}
                                 >
@@ -126,7 +128,7 @@ export default function TodoList({ caseId, open, completed, canUpdate }: TodoLis
                 </ul>
             )}
 
-            {canUpdate && <TodoAddForm caseId={caseId} disabled={savingId !== null} onProcessingChange={setIsAdding} />}
+            {canUpdate && <TodoAddForm caseId={caseId} disabled={isSending} />}
 
             {completed.length > 0 && (
                 <Fold label={`完了したもの（${completed.length}）`}>
@@ -137,7 +139,7 @@ export default function TodoList({ caseId, open, completed, canUpdate }: TodoLis
                                     <TodoCheck
                                         title={todo.title}
                                         checked={savingId !== todo.id}
-                                        disabled={isBusy}
+                                        disabled={isSending}
                                         onChange={() => setCompleted(todo.id, false)}
                                     />
                                 ) : (

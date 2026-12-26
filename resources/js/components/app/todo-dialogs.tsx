@@ -81,7 +81,8 @@ export default function TodoDialogs({ editing: { todo, form, edit, remove, askTo
                     {
                         label: '削除する',
                         variant: 'destructive',
-                        onClick: () => remove.send({ url: route('todos.destroy', todo.id), method: 'delete', keepPage: true }),
+                        onClick: () =>
+                            remove.send({ url: route('todos.destroy', todo.id), method: 'delete', data: { version: todo.version }, keepPage: true }),
                     },
                 ]}
             />

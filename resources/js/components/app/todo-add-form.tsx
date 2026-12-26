@@ -8,11 +8,10 @@ import { focusFirstError } from '@/lib/form-errors';
 interface TodoAddFormProps {
     caseId: string;
     disabled: boolean;
-    onProcessingChange: (isProcessing: boolean) => void;
 }
 
 // やることを足す欄。続けて足せるように、足したあとは内容の欄に戻る
-export default function TodoAddForm({ caseId, disabled, onProcessingChange }: TodoAddFormProps) {
+export default function TodoAddForm({ caseId, disabled }: TodoAddFormProps) {
     const id = useId();
     const titleInput = useRef<HTMLInputElement>(null);
     const form = useForm({ title: '', due_date: '' });
@@ -20,20 +19,18 @@ export default function TodoAddForm({ caseId, disabled, onProcessingChange }: To
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         // ボタンが押せないときも、欄で Enter を押すと届くことがある
-        if (disabled || form.processing) {
+        if (disabled) {
             return;
         }
         const element = event.currentTarget;
 
         form.post(route('cases.todos.store', caseId), {
             preserveScroll: true,
-            onStart: () => onProcessingChange(true),
             onSuccess: () => {
                 form.reset();
                 titleInput.current?.focus();
             },
             onError: (errors) => focusFirstError(element, errors),
-            onFinish: () => onProcessingChange(false),
         });
     };
 
@@ -65,7 +62,7 @@ export default function TodoAddForm({ caseId, disabled, onProcessingChange }: To
                     error={form.errors.due_date}
                 />
                 {/* mt：左の欄の名前の分だけ下げて、欄と高さをそろえる */}
-                <Button type="submit" variant="outline" className="mt-[31px]" disabled={disabled || form.processing}>
+                <Button type="submit" variant="outline" className="mt-[31px]" disabled={disabled}>
                     追加
                 </Button>
             </div>

@@ -5,6 +5,7 @@ namespace Tests\Feature\Cases;
 use App\Actions\Cases\SetTodoCompleted;
 use App\Enums\TodoKey;
 use App\Enums\TodoSource;
+use App\Enums\UserStatus;
 use App\Models\CustomerCase;
 use App\Models\Todo;
 use App\Models\User;
@@ -84,7 +85,7 @@ class TodoTest extends TestCase
             '足す' => ['POST', '/cases/CASE/todos', ['title' => '電話する', 'due_date' => '']],
             '完了にする' => ['PUT', '/todos/TODO/completion', ['completed' => true]],
             '直す' => ['PATCH', '/todos/TODO', ['title' => '電話する', 'due_date' => '', 'version' => 'x']],
-            '消す' => ['DELETE', '/todos/TODO', []],
+            '消す' => ['DELETE', '/todos/TODO', ['version' => 'x']],
         ];
     }
 
@@ -152,13 +153,15 @@ class TodoTest extends TestCase
     {
         $todo = $this->todo();
 
-        $this->complete($todo, true)->assertRedirect()->assertSessionHasNoErrors();
+        $this->complete($todo, true)->assertRedirect()->assertSessionHasNoErrors()->assertInertiaFlash('completedTodo', $todo->id);
         $this->assertSame('2027-12-10 15:00:00', $todo->refresh()->completed_at?->toDateTimeString());
         $this->assertLastAction('2027-12-10 15:00:00');
 
         // まちがえて押したのを戻しただけなので、最後に対応した日時は変えない
         $this->travelTo('2027-12-11 09:00');
-        $this->complete($todo, false)->assertSessionHasNoErrors();
+        $this->flushSession();
+        $this->complete($todo, false)->assertSessionHasNoErrors()
+            ->assertInertiaFlash('success', '未完了に戻しました。')->assertInertiaFlashMissing('completedTodo');
         $this->assertNull($todo->refresh()->completed_at);
         $this->assertLastAction('2027-12-10 15:00:00');
         $this->assertLogged(2);
@@ -170,12 +173,37 @@ class TodoTest extends TestCase
         $todo = $this->todo();
         $this->complete($todo, true);
         $this->travelTo('2027-12-11 09:00');
+        $this->flushSession();
 
-        $this->complete($todo, true)->assertRedirect();
+        // completedTodo を送ると［元に戻す］が出て、先に終えた人の記録を消せてしまう
+        $this->complete($todo, true)->assertRedirect()
+            ->assertInertiaFlash('info', 'もう完了になっています。')->assertInertiaFlashMissing('completedTodo');
 
         $this->assertSame('2027-12-10 15:00:00', $todo->refresh()->completed_at?->toDateTimeString());
         $this->assertLastAction('2027-12-10 15:00:00');
         $this->assertLogged(1);
+    }
+
+    public function test_reopening_twice_changes_only_once(): void
+    {
+        $todo = $this->todo();
+
+        $this->complete($todo, false)->assertRedirect()
+            ->assertInertiaFlash('info', 'もう未完了になっています。')->assertInertiaFlashMissing('success');
+
+        $this->assertUntouched($todo);
+    }
+
+    // 画面を開いている間に利用を止められた人は、ログイン画面へ移る。そこで「完了にしました」と出さないように
+    public function test_suspended_user_is_not_told_that_the_todo_was_completed(): void
+    {
+        $todo = $this->todo();
+        $this->sales->status = UserStatus::Suspended;
+        $this->sales->save();
+
+        $this->complete($todo, true)->assertRedirect(route('login'))->assertInertiaFlashMissing('completedTodo');
+
+        $this->assertUntouched($todo);
     }
 
     public function test_completed_must_be_true_or_false(): void
@@ -275,7 +303,7 @@ class TodoTest extends TestCase
     {
         $todo = $this->todo();
 
-        $this->actingAs($this->sales)->delete("/todos/{$todo->id}")
+        $this->remove($todo)
             ->assertRedirect()->assertInertiaFlash('success', 'やることを削除しました。');
 
         $this->assertModelMissing($todo);
@@ -287,7 +315,32 @@ class TodoTest extends TestCase
     {
         $todo = $this->todo(auto: true);
 
-        $this->actingAs($this->sales)->delete("/todos/{$todo->id}")->assertForbidden();
+        $this->remove($todo)->assertForbidden();
+
+        $this->assertUntouched($todo);
+    }
+
+    // 消すと元に戻せないので、確かめている間にほかの人が完了にしたり直したりしたものは、消さない
+    /** @param  array<string, mixed>  $byOther */
+    #[DataProvider('changesByOthers')]
+    public function test_todo_changed_by_someone_else_is_not_deleted(array $byOther): void
+    {
+        $todo = $this->todo();
+        $version = CaseVersion::todo($todo);
+        $todo->update($byOther);
+        $todo->refresh();
+
+        $this->remove($todo, $version)
+            ->assertRedirect()->assertSessionHas('status', 'case-changed')->assertInertiaFlashMissing('success');
+
+        $this->assertUntouched($todo);
+    }
+
+    public function test_version_is_required_to_delete(): void
+    {
+        $todo = $this->todo();
+
+        $this->actingAs($this->sales)->delete("/todos/{$todo->id}")->assertSessionHasErrors('version');
 
         $this->assertUntouched($todo);
     }
@@ -317,6 +370,12 @@ class TodoTest extends TestCase
     private function edit(Todo $todo, array $input, ?string $version = null): TestResponse
     {
         return $this->actingAs($this->sales)->patch("/todos/{$todo->id}", [...$input, 'version' => $version ?? CaseVersion::todo($todo)]);
+    }
+
+    /** @return TestResponse<Response> */
+    private function remove(Todo $todo, ?string $version = null): TestResponse
+    {
+        return $this->actingAs($this->sales)->delete("/todos/{$todo->id}", ['version' => $version ?? CaseVersion::todo($todo)]);
     }
 
     private function assertLastAction(string $expected): void
