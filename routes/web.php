@@ -5,6 +5,7 @@ use App\Http\Controllers\CustomerCaseController;
 use App\Http\Controllers\DeletedCaseController;
 use App\Http\Controllers\Developer\BlockedEmailController;
 use App\Http\Controllers\Developer\CompanyController;
+use App\Http\Controllers\MessageController;
 use App\Http\Controllers\PendingController;
 use App\Http\Controllers\ResendJoinRequestController;
 use App\Http\Controllers\Settings\JoinCodeController;
@@ -46,6 +47,12 @@ Route::middleware(['auth', 'verified', 'can-use-app', 'company-member'])->group(
     Route::patch('todos/{todo}', [TodoController::class, 'update'])->can('update', 'todo')->name('todos.update');
     Route::put('todos/{todo}/completion', [TodoController::class, 'setCompleted'])->can('update', 'todo')->name('todos.completion');
     Route::delete('todos/{todo}', [TodoController::class, 'destroy'])->can('delete', 'todo')->name('todos.destroy');
+
+    // 案件の連絡の記録。messages/... の can は app/Policies/MessagePolicy.php に聞く
+    Route::post('cases/{case}/messages', [MessageController::class, 'store'])->can('update', 'case')->name('cases.messages.store');
+    Route::patch('messages/{message}', [MessageController::class, 'update'])->can('update', 'message')->name('messages.update');
+    Route::delete('messages/{message}', [MessageController::class, 'destroy'])->can('delete', 'message')->name('messages.destroy');
+    Route::delete('messages/{message}/reply', [MessageController::class, 'undoReply'])->can('delete', 'message')->name('messages.undo-reply');
 
     // 削除したお客さん。一覧に出す案件は、見てよいものだけにしぼる（CustomerCase::visibleTo）
     Route::get('cases/deleted', [DeletedCaseController::class, 'index'])->name('cases.deleted');

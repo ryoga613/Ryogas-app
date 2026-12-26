@@ -97,13 +97,18 @@ function showUnknownResult(method?: string): void {
     }
 }
 
-// やることを完了にした知らせ。サーバーが本当に変えたときだけ届く（TodoController::setCompleted）
-function showTodoCompleted(todoId: string): void {
-    const reopen = () => router.put(route('todos.completion', todoId), { completed: false }, { preserveScroll: true });
-
-    // 押しまちがいに気づいてから押せるように、ふつうの知らせ（4秒）より長く出す
-    toast.success('完了にしました', { duration: 8000, action: { label: '元に戻す', onClick: () => runWhenIdle(reopen) } });
+// ［元に戻す］つきの知らせ。押しまちがいに気づいてから押せるように、ふつうの知らせ（4秒）より長く出す
+function showUndoable(message: string, undo: () => void): void {
+    toast.success(message, { duration: 8000, action: { label: '元に戻す', onClick: () => runWhenIdle(undo) } });
 }
+
+// やることを完了にした知らせ。サーバーが本当に変えたときだけ届く（TodoController::setCompleted）
+const showTodoCompleted = (todoId: string) =>
+    showUndoable('完了にしました', () => router.put(route('todos.completion', todoId), { completed: false }, { preserveScroll: true }));
+
+// 「返信した」で「連絡あり」の印を外した知らせ（MessageController::reply）
+const showReplied = (messageId: string) =>
+    showUndoable('「返信した」を記録しました', () => router.delete(route('messages.undo-reply', messageId), { preserveScroll: true }));
 
 const submitErrorMessages: Record<number, string> = {
     403: 'この操作をする権限がないため、操作できませんでした。',
@@ -122,7 +127,7 @@ const submitErrorMessages: Record<number, string> = {
  */
 export function setUpToasts(): void {
     router.on('flash', (event) => {
-        const { success, info, completedTodo } = event.detail.flash;
+        const { success, info, completedTodo, repliedMessage } = event.detail.flash;
 
         if (typeof success === 'string') {
             toast.success(success);
@@ -132,6 +137,9 @@ export function setUpToasts(): void {
         }
         if (typeof completedTodo === 'string') {
             showTodoCompleted(completedTodo);
+        }
+        if (typeof repliedMessage === 'string') {
+            showReplied(repliedMessage);
         }
     });
 

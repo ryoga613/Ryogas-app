@@ -21,6 +21,7 @@ import {
     type CasePermissions,
     type CaseVersions,
     type CompletedTodo,
+    type MessageOptions,
     type OpenTodo,
     type StatusHistory,
     type StatusOption,
@@ -42,6 +43,7 @@ interface ShowCaseProps {
     versions: CaseVersions;
     members: Member[];
     manualTargets: string[];
+    messageOptions: MessageOptions;
     can: CasePermissions;
     canSeeAllCases: boolean;
 }
@@ -61,6 +63,7 @@ export default function ShowCase({
     versions,
     members,
     manualTargets,
+    messageOptions,
     can,
     canSeeAllCases,
 }: ShowCaseProps) {
@@ -107,7 +110,7 @@ export default function ShowCase({
                             canUpdate={can.update}
                         />
                         <TodoPanel caseId={customerCase.id} open={openTodos} completed={completedTodos} canUpdate={can.update} />
-                        <MessagePanel messages={messages} />
+                        <MessagePanel caseId={customerCase.id} messages={messages} options={messageOptions} canUpdate={can.update} />
                     </div>
                     <div className="min-w-0 space-y-8">
                         <WishPanel

@@ -12,6 +12,12 @@ enum MessageChannel: string
     case Memo = 'memo';
     case App = 'app';
 
+    /** @return list<self> 手で書くときに選べる経路。ほかは、アプリが自動でつける記録だけが使う */
+    public static function handwritten(): array
+    {
+        return [self::Line, self::Phone, self::Email, self::Memo];
+    }
+
     // 画面に出す表示名
     public function label(): string
     {

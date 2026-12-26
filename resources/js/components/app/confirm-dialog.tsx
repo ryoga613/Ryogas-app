@@ -25,8 +25,8 @@ interface ConfirmDialogProps {
     error?: string | null;
     // 文とボタンの間に置くもの（役割を選ぶラジオボタンなど）。文字の入力欄があるときは、EditDialog を使う
     children?: React.ReactNode;
-    // 閉じたあとに選ばれるもの。省くと、開く前に選ばれていたもの（押したボタン）にもどす。
-    // 選択肢を選んで開くときは、その選択肢がもう画面にないので、ここで渡す
+    // 閉じたあとは、開く前に選ばれていたもの（押したボタン）にもどす。それがもう画面にないときは、ここにもどす。
+    // 選択肢を選んで開くときや、押したボタンが消えるときに渡す
     returnFocusTo?: React.RefObject<HTMLElement | null>;
 }
 

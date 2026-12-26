@@ -205,7 +205,10 @@ class ShowCaseTest extends TestCase
             ->where('messages.0', [
                 'id' => $new->id, 'occurred_at' => '12/10（金）9:05', 'direction' => '受信', 'channel' => 'LINE',
                 'counterpart' => 'お客さん', 'body' => "1行目\n2行目", 'creator_name' => '佐藤',
+                'edit' => ['counterpart' => 'customer', 'direction' => 'in', 'channel' => 'line', 'occurred_at' => '2027-12-10T09:05', 'body' => "1行目\n2行目"],
             ])
+            // ほかの人が書いた記録は、直せない
+            ->where('messages.1.edit', null)
             ->where('messages.1.occurred_at', '2026/12/31 9:00'));
     }
 

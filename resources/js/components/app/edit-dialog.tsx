@@ -19,6 +19,7 @@ interface EditDialogProps {
     submitLabel?: string;
     // 渡すと、左のボタンが「戻る」になる。ダイアログは閉じずに、1つ前の画面に戻すときに使う
     onBack?: () => void;
+    // 閉じたときに、押したボタンがもう画面になければ、ここに戻す
     returnFocusTo?: RefObject<HTMLElement | null>;
     children: React.ReactNode;
 }
@@ -71,7 +72,8 @@ export default function EditDialog({
                                 </Button>
                             </DialogClose>
                         )}
-                        {!isStale && <SubmitButton processing={processing || isSending}>{submitLabel}</SubmitButton>}
+                        {/* !open：保存できたあと、閉じる動きの間（0.2秒くらい）にもう一度押すと、同じものが2つできてしまう */}
+                        {!isStale && <SubmitButton processing={processing || isSending || !open}>{submitLabel}</SubmitButton>}
                     </div>
                 </form>
             </DialogContent>
