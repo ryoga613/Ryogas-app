@@ -24,6 +24,8 @@ export function Toaster() {
                     error: '[&_[data-icon]]:text-destructive',
                     // 「×」は見た目が小さい（20px）ので、押せる範囲だけを 44px に広げる
                     closeButton: 'after:absolute after:-inset-3',
+                    // ［元に戻す］など。見た目は 32px で、押せる範囲を 44px にする
+                    actionButton: 'relative h-8! px-3! text-sm! after:absolute after:-inset-1.5',
                 },
             }}
             style={

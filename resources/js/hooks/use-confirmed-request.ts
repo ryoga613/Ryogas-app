@@ -7,6 +7,8 @@ interface ConfirmedRequest {
     url: string;
     method: 'post' | 'put' | 'delete';
     data?: Record<string, string>;
+    // true なら、画面の位置と、ほかの欄に書きかけの内容を残す。失敗の理由を画面の一番上に出す操作では使わない（見えなくなるため）
+    keepPage?: boolean;
 }
 
 // 確認のダイアログの開け閉めと、サーバーへの送信。ConfirmDialog といっしょに使う
@@ -20,7 +22,7 @@ export function useConfirmedRequest() {
         setOpen(next);
     };
 
-    const send = ({ url, method, data }: ConfirmedRequest) => {
+    const send = ({ url, method, data, keepPage = false }: ConfirmedRequest) => {
         // サーバーから答えが返ったか。通信が切れたときは、false のまま onFinish が呼ばれる
         let answered = false;
         // 答えが返ったら閉じる（操作できなかったときも、理由の文が一覧の上に出る）
@@ -43,7 +45,9 @@ export function useConfirmedRequest() {
         router.visit(url, {
             method,
             data,
-            // preserveScroll はつけない。失敗したときの文は画面の一番上に出るので、下のほうで押しても見えるよう、上に戻す
+            // ふつうは位置を残さない。失敗したときの文は画面の一番上に出るので、下のほうで押しても見えるよう、上に戻す
+            preserveScroll: keepPage,
+            preserveState: keepPage,
             onStart: () => {
                 setProcessing(true);
                 setError(null);

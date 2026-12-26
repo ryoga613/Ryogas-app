@@ -9,6 +9,7 @@ use App\Http\Controllers\PendingController;
 use App\Http\Controllers\ResendJoinRequestController;
 use App\Http\Controllers\Settings\JoinCodeController;
 use App\Http\Controllers\Settings\MemberController;
+use App\Http\Controllers\TodoController;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -39,6 +40,12 @@ Route::middleware(['auth', 'verified', 'can-use-app', 'company-member'])->group(
     Route::post('cases/{case}/wishes', [CustomerCaseController::class, 'storeWish'])->can('update', 'case')->name('cases.wishes');
     Route::put('cases/{case}/assignees', [CustomerCaseController::class, 'updateAssignees'])->can('update', 'case')->name('cases.assignees');
     Route::delete('cases/{case}', [CustomerCaseController::class, 'destroy'])->can('delete', 'case')->name('cases.destroy');
+
+    // 案件のやること。todos/... の can は app/Policies/TodoPolicy.php に聞く
+    Route::post('cases/{case}/todos', [TodoController::class, 'store'])->can('update', 'case')->name('cases.todos.store');
+    Route::patch('todos/{todo}', [TodoController::class, 'update'])->can('update', 'todo')->name('todos.update');
+    Route::put('todos/{todo}/completion', [TodoController::class, 'setCompleted'])->can('update', 'todo')->name('todos.completion');
+    Route::delete('todos/{todo}', [TodoController::class, 'destroy'])->can('delete', 'todo')->name('todos.destroy');
 
     // 削除したお客さん。一覧に出す案件は、見てよいものだけにしぼる（CustomerCase::visibleTo）
     Route::get('cases/deleted', [DeletedCaseController::class, 'index'])->name('cases.deleted');

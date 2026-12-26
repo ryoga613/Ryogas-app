@@ -24,9 +24,9 @@ class ChangeCaseStatusRequest extends FormRequest
             'note' => ['nullable', 'string', 'max:255'],
             // exclude_unless：「内見」に進めるときだけ受けとり、ほかのときは送られてきても捨てる
             // present：空でもよいが、項目そのものがないときはエラー
-            'viewing_date' => ['exclude_unless:to,'.CaseStatus::Viewing->value, 'present', ...$this->viewingDateRules()],
+            'viewing_date' => ['exclude_unless:to,'.CaseStatus::Viewing->value, 'present', ...$this->dateRules()],
             // 画面を開いたときの内見日（空なら空のまま送る）。開いたあとに、ほかの人が変えていないかを確かめる
-            'viewing_date_seen' => ['exclude_unless:to,'.CaseStatus::Viewing->value, 'present', ...$this->viewingDateRules()],
+            'viewing_date_seen' => ['exclude_unless:to,'.CaseStatus::Viewing->value, 'present', ...$this->dateRules()],
         ];
     }
 

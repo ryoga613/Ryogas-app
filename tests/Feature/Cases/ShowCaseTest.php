@@ -189,6 +189,7 @@ class ShowCaseTest extends TestCase
             ->where('openTodos', fn ($todos): bool => $todos->map(fn (array $todo): array => [$todo['title'], $todo['due_on'], $todo['urgency']])->all() === [
                 ['昨日', '12/9（木）', 'overdue'], ['今日', '12/10（金）', 'today'], ['明日', '12/11（土）', null], ['期限なし', null, null],
             ])
+            ->where('openTodos.0.due_date', '2027-12-09')->where('openTodos.0.is_manual', true)->has('openTodos.0.version')
             ->where('completedTodos', fn ($todos): bool => $todos->pluck('title')->all() === ['さっき終えた', '前に終えた'])
             ->where('completedTodos.0.completed_on', '12/10（金）'));
     }
