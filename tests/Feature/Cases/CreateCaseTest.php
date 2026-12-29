@@ -214,7 +214,7 @@ class CreateCaseTest extends TestCase
     public function test_sales_can_register_a_case_for_others(): void
     {
         $this->store(['assignee_ids' => [$this->admin->id], 'primary_assignee_id' => $this->admin->id])
-            ->assertRedirect(route('dashboard', absolute: false))->assertSessionHasNoErrors()
+            ->assertRedirect(route('home', absolute: false))->assertSessionHasNoErrors()
             ->assertInertiaFlash('success', '田中さんを登録しました。自分は担当ではないので、この案件は見られません。');
 
         $this->assertSame([$this->admin->id], CustomerCase::query()->sole()->assignees()->pluck('users.id')->all());

@@ -17,7 +17,7 @@ export default function DeletedCases({ cases }: { cases: DeletedCase[] }) {
     return (
         <AppLayout
             breadcrumbs={[
-                { title: 'ホーム', href: route('dashboard', undefined, false) },
+                { title: 'ホーム', href: route('home', undefined, false) },
                 { title: '削除したお客さん', href: '' },
             ]}
         >

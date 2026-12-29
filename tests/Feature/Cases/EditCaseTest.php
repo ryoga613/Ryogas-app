@@ -186,7 +186,7 @@ class EditCaseTest extends TestCase
     {
         $this->from("/cases/{$this->case->id}");
         $this->send('assignees', ['assignee_ids' => [$this->suzuki->id], 'primary_assignee_id' => $this->suzuki->id])
-            ->assertRedirect(route('dashboard'))
+            ->assertRedirect(route('home'))
             ->assertInertiaFlash('success', '担当者を保存しました。担当から外れたので、この案件は見られなくなりました。');
 
         $this->assertAssignees([$this->suzuki->id => true]);

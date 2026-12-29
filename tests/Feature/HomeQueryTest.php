@@ -83,7 +83,7 @@ class HomeQueryTest extends TestCase
         $this->assertSame([], $this->names($this->admin, 'all', '田中'));
     }
 
-    // 削除した案件は出さない。入居済みは、検索したときだけ出す
+    // 削除した案件は出さない。入居済みは、急ぐ理由がなければ、検索したときだけ出す
     public function test_hides_deleted_and_moved_in_cases(): void
     {
         $this->caseOf($this->sato, '田中さん')->delete();
@@ -91,6 +91,29 @@ class HomeQueryTest extends TestCase
 
         $this->assertSame([], $this->names($this->sato));
         $this->assertSame(['山田さん'], $this->names($this->sato, q: 'さん'));
+    }
+
+    // 入居済みでも、やることの期限が来たら出す（「入居後の様子を聞く」を忘れないように）。完了にしたら、また出さない
+    public function test_shows_moved_in_case_when_todo_is_due(): void
+    {
+        $this->todo($this->caseOf($this->sato, '明日', CaseStatus::MovedIn), '様子を聞く', '2026-12-15');
+        $this->todo($this->caseOf($this->sato, '期限なし', CaseStatus::MovedIn), '様子を聞く', null);
+        $this->todo($this->caseOf($this->sato, '今日', CaseStatus::MovedIn), '様子を聞く', '2026-12-14');
+        $this->todo($this->caseOf($this->sato, '過ぎた', CaseStatus::MovedIn), '様子を聞く', '2026-12-13');
+        Todo::factory()->for($this->caseOf($this->sato, '完了', CaseStatus::MovedIn))->done()->due('2026-12-13')->create();
+        // ほかの人の担当は、期限が来ても出さない
+        $this->todo($this->caseOf($this->admin, '担当外', CaseStatus::MovedIn), '様子を聞く', '2026-12-14');
+
+        $this->assertSame(['過ぎた', '今日'], $this->names($this->sato));
+    }
+
+    // 入居済みでも、「連絡あり」なら出す（入居後の困りごとに、返信を忘れないように）
+    public function test_shows_moved_in_case_with_new_contact(): void
+    {
+        $this->caseOf($this->sato, '田中さん', CaseStatus::MovedIn)->update(['has_new_contact' => true]);
+        $this->caseOf($this->admin, '担当外', CaseStatus::MovedIn)->update(['has_new_contact' => true]);
+
+        $this->assertSame(['田中さん'], $this->names($this->sato));
     }
 
     // 呼び名の一部で探す。前後の空白は無視し、空白だけなら、検索していないのと同じにする
@@ -151,6 +174,7 @@ class HomeQueryTest extends TestCase
         $this->assertSame(40, $row->urgency);
         $this->assertSame(['due_today', 'stale'], $row->reasons);
         $this->assertSame('今日やる', $row->nextTodo?->title);
+        $this->assertSame(['今日やる', 'あとで', '期限なし'], $row->openTodos->pluck('title')->all());
         $this->assertSame(4, $row->idleDays);
     }
 
@@ -208,7 +232,7 @@ class HomeQueryTest extends TestCase
             $this->todo($this->caseOf($this->sato, "{$i}人目"), '連絡する', '2026-12-14');
         }
 
-        $this->assertSame(3, $one);
+        $this->assertSame(4, $one);
         $this->assertSame($one, $count());
     }
 }

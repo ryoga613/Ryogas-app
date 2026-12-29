@@ -20,7 +20,7 @@ class VerifyEmailController extends Controller
         $user = $request->user();
 
         if ($user->hasVerifiedEmail()) {
-            return redirect()->intended(route('dashboard', absolute: false).'?verified=1');
+            return redirect()->intended(route('home', absolute: false).'?verified=1');
         }
 
         // 「まだ認証していない」ときだけ、認証済みにする（1回の UPDATE で、確かめるのと書きかえるのを同時に行う）。
@@ -46,6 +46,6 @@ class VerifyEmailController extends Controller
             }
         }
 
-        return redirect()->intended(route('dashboard', absolute: false).'?verified=1');
+        return redirect()->intended(route('home', absolute: false).'?verified=1');
     }
 }

@@ -43,7 +43,7 @@ class CustomerCaseController extends Controller
         Inertia::flash('success', "{$case->nickname}を登録しました".($canSee ? '' : '。自分は担当ではないので、この案件は見られません。'));
 
         // 見られない人を案件詳細へ移すと 403 になるので、ホームへ移す
-        return $canSee ? redirect()->route('cases.show', $case) : redirect()->route('dashboard');
+        return $canSee ? redirect()->route('cases.show', $case) : redirect()->route('home');
     }
 
     public function show(Request $request, CustomerCase $case, #[CurrentUser] User $user): Response
@@ -92,7 +92,7 @@ class CustomerCaseController extends Controller
         if (! $user->isAdmin() && ! in_array($user->id, $userIds, true)) {
             Inertia::flash('success', '担当者を保存しました。担当から外れたので、この案件は見られなくなりました。');
 
-            return redirect()->route('dashboard');
+            return redirect()->route('home');
         }
 
         Inertia::flash('success', '担当者を保存しました。');
@@ -107,6 +107,6 @@ class CustomerCaseController extends Controller
 
         Inertia::flash('success', "{$case->nickname}を削除しました");
 
-        return redirect()->route('dashboard');
+        return redirect()->route('home');
     }
 }
