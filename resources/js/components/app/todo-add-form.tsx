@@ -1,20 +1,31 @@
 import { useForm } from '@inertiajs/react';
-import { type FormEvent, useId, useRef } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
 import FormField from '@/components/app/form-field';
 import { Button } from '@/components/ui/button';
 import { focusFirstError } from '@/lib/form-errors';
+import { type TodoDraft } from '@/types/case';
+import { type TodoDrafts } from '@/types/home';
 
 interface TodoAddFormProps {
     caseId: string;
     disabled: boolean;
+    // 打ちかけの内容を残しておく場所。この欄が画面から消えることがあるホームで渡す
+    drafts?: TodoDrafts;
 }
 
 // やることを足す欄。続けて足せるように、足したあとは内容の欄に戻る
-export default function TodoAddForm({ caseId, disabled }: TodoAddFormProps) {
+export default function TodoAddForm({ caseId, disabled, drafts }: TodoAddFormProps) {
     const id = useId();
     const titleInput = useRef<HTMLInputElement>(null);
-    const form = useForm({ title: '', due_date: '' });
+    // useState：はじめに1回だけ読む
+    const [initial] = useState<TodoDraft>(() => drafts?.get(caseId) ?? { title: '', due_date: '' });
+    const form = useForm({ ...initial });
+
+    // 打つたびに、残しておく
+    useEffect(() => {
+        drafts?.set(caseId, form.data);
+    }, [drafts, caseId, form.data]);
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -30,10 +41,16 @@ export default function TodoAddForm({ caseId, disabled }: TodoAddFormProps) {
             preserveScroll: true,
             onSuccess: () => {
                 // 答えを待つ間に、次のやることを打ち始めていることがある。送ったときから変わっていない欄だけを空にする
-                form.setData((now) => ({
+                const clearSent = (now: TodoDraft): TodoDraft => ({
                     title: now.title === sent.title ? '' : now.title,
                     due_date: now.due_date === sent.due_date ? '' : now.due_date,
-                }));
+                });
+                form.setData(clearSent);
+                // この欄がもう画面から消えていると、上の setData は効かない。足し終わった文字が、あとでまた出ないように、こちらも空にする
+                const draft = drafts?.get(caseId);
+                if (draft) {
+                    drafts?.set(caseId, clearSent(draft));
+                }
                 // 期限の欄やダイアログに移っていたら、動かさない。
                 // contains：押したボタンは送る間に選べなくなり、位置はこのフォームを囲むもの（body か、やることの一覧）に移っている
                 const focused = document.activeElement;

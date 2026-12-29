@@ -39,6 +39,8 @@ final class HomePage
             'canSeeAll' => $user->isAdmin(),
             // 検索中は出さない。探した人だけの数になり、まぎらわしいため
             'counts' => $q === '' ? self::counts($rows) : null,
+            // 検索中は出さない（counts と同じ）
+            'unassignedCount' => $q === '' ? HomeQuery::unassignedCount($user) : 0,
             'cases' => $rows->map(fn (HomeCase $row): array => self::row($row, $today)),
             'emptyReason' => $rows->isEmpty() ? self::emptyReason($user, $q) : null,
             // 開くたびにちがう印。「戻る」で前の内容が出たことに、画面が気づくために使う（use-fresh-page.ts）
@@ -63,8 +65,10 @@ final class HomePage
     private static function emptyReason(User $user, string $q): string
     {
         return match (true) {
-            ! CustomerCase::query()->visibleTo($user)->exists() => 'no_cases',
+            // 検索を先に見る。担当が0人の営業が探したときに、「お客さんがいない」と出すと、
+            // ほかの人が担当しているお客さんを、もう1件登録してしまう
             $q !== '' => 'no_match',
+            ! CustomerCase::query()->visibleTo($user)->exists() => 'no_cases',
             // 入居済みの人だけ、または（管理者が）自分の担当が1人もいない
             default => 'nothing_to_do',
         };
@@ -110,6 +114,8 @@ final class HomePage
         return [
             'id' => $message->id,
             'occurred_at' => DisplayDate::dateTime($message->occurred_at),
+            // 相手。向きだけだと、管理会社への送信を、お客さんに返信ずみと見まちがえる
+            'counterpart' => $message->counterpart->label(),
             'direction' => $message->direction->label(),
             'body' => mb_strlen($message->body) > self::MESSAGE_LENGTH
                 ? mb_substr($message->body, 0, self::MESSAGE_LENGTH).'...'

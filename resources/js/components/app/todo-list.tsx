@@ -12,6 +12,7 @@ import { useTodoEditing } from '@/hooks/use-todo-editing';
 import { useIsSending } from '@/lib/requests';
 import { cn } from '@/lib/utils';
 import { type CompletedTodo, type OpenTodo } from '@/types/case';
+import { type TodoDrafts } from '@/types/home';
 
 interface TodoListProps {
     caseId: string;
@@ -19,6 +20,8 @@ interface TodoListProps {
     completed: CompletedTodo[];
     // false なら、見るだけ
     canUpdate: boolean;
+    // TodoAddForm を参照
+    drafts?: TodoDrafts;
 }
 
 // 色だけにたよらないように、言葉もそえる
@@ -58,7 +61,7 @@ function TodoCheck({ title, checked, disabled, onChange }: TodoCheckProps) {
 }
 
 // 1つの案件のやること。完了にする・足す・直す・消す
-export default function TodoList({ caseId, open, completed, canUpdate }: TodoListProps) {
+export default function TodoList({ caseId, open, completed, canUpdate, drafts }: TodoListProps) {
     const list = useRef<HTMLDivElement>(null);
     // 完了（未完了）にしている途中のやること。答えが返る前に、見た目だけ先に変える
     const [savingId, setSavingId] = useState<string | null>(null);
@@ -113,7 +116,7 @@ export default function TodoList({ caseId, open, completed, canUpdate }: TodoLis
                 </ul>
             )}
 
-            {canUpdate && <TodoAddForm caseId={caseId} disabled={isSending} />}
+            {canUpdate && <TodoAddForm caseId={caseId} disabled={isSending} drafts={drafts} />}
 
             {completed.length > 0 && (
                 <Fold label={`完了したもの（${completed.length}）`}>

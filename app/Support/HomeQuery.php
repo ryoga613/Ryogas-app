@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\CaseStatus;
+use App\Enums\UserStatus;
 use App\Models\CustomerCase;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -52,6 +53,24 @@ final class HomeQuery
             ->map(fn (CustomerCase $case): HomeCase => HomeCase::from($case, $now))
             ->sortBy(fn (HomeCase $row): array => $row->sortKey())
             ->values();
+    }
+
+    /**
+     * 管理者に知らせる、今使える担当者がいないお客さんの人数。だれの「自分の担当」にも出ず、放っておかれるため。
+     * 検索していない「全員」の一覧で見つかる人だけを数える（知らせたのに、開いても見つからないことがないように）
+     */
+    public static function unassignedCount(User $user): int
+    {
+        // 営業は自分の担当しか見られず、自分という担当者が必ずいる
+        if (! $user->isAdmin()) {
+            return 0;
+        }
+
+        return CustomerCase::query()
+            ->visibleTo($user)
+            ->where(fn (Builder $query) => self::needsAttention($query, CarbonImmutable::now()))
+            ->whereDoesntHave('assignees', fn (Builder $assignees) => $assignees->where('status', UserStatus::Active))
+            ->count();
     }
 
     /**

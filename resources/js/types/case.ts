@@ -120,3 +120,9 @@ export interface CaseCostEstimate {
     move_in_on: string;
     sent_on: string | null;
 }
+
+// 「やることを追加」の欄の内容
+export interface TodoDraft {
+    title: string;
+    due_date: string;
+}

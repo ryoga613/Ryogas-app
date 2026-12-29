@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\CaseStatus;
+use App\Enums\UserStatus;
 use App\Models\Company;
 use App\Models\CustomerCase;
 use App\Models\Todo;
@@ -74,7 +75,7 @@ class HomePageTest extends TestCase
             // 新しい順に3件だけ
             ->where('cases.0.messages', fn ($messages): bool => $messages->pluck('body')->all() === ['4つ目', '3つ目', '2つ目'])
             ->where('cases.0.messages.0', fn ($message): bool => $message->except('id')->all() === [
-                'occurred_at' => '12/13（日）3:05', 'direction' => '受信', 'body' => '4つ目',
+                'occurred_at' => '12/13（日）3:05', 'counterpart' => 'お客さん', 'direction' => '受信', 'body' => '4つ目',
             ]));
     }
 
@@ -156,15 +157,51 @@ class HomePageTest extends TestCase
         $reason = fn (User $user, string $query, ?string $expected) => $this->open($user, $query)
             ->assertInertia(fn (Assert $page) => $page->where('emptyReason', $expected));
 
-        // だれもいない。検索していても、「合う人がいない」ではなく「まだいない」
         $reason($this->sato, '', 'no_cases');
-        $this->caseOf($this->admin, '担当外');
+        $theirs = $this->caseOf($this->admin, '担当外');
         $reason($this->sato, '', 'no_cases');
+        // 担当が0人でも、検索したら「合う人がいない」。担当外の人に合っても合わなくても、答えは同じ（いることを知らせない）
+        $reason($this->sato, '?q=担当外', 'no_match');
+        $reason($this->sato, '?q=いない人', 'no_match');
+
+        // 管理者は、自分の担当が0人でも、会社にお客さんがいれば「まだいない」ではない
+        $theirs->assignees()->sync([$this->sato->id => ['is_primary' => true]]);
+        $reason($this->admin, '', 'nothing_to_do');
+        $theirs->delete();
 
         $this->caseOf($this->sato, '田中さん', CaseStatus::MovedIn);
         $reason($this->sato, '', 'nothing_to_do');
         $reason($this->sato, '?q=鈴木', 'no_match');
         $reason($this->sato, '?q=田中', null);
+    }
+
+    // 担当者がみんな停止になったお客さんは、だれの「自分の担当」にも出ない。管理者が見落とさないように、人数を渡す
+    public function test_tells_admin_how_many_cases_have_no_active_assignee(): void
+    {
+        $count = fn (User $user, string $query, int $expected) => $this->open($user, $query)
+            ->assertInertia(fn (Assert $page) => $page->where('unassignedCount', $expected));
+        $stopped = User::factory()->for($this->sato->company)->create(['status' => UserStatus::Suspended]);
+
+        $this->caseOf($stopped, '田中さん');
+        // 1人でも使える担当者がいれば、数えない
+        $this->caseOf($stopped, '山田さん')->assignees()->attach($this->sato, ['is_primary' => false]);
+        // 入居済みで、やることもない人は、「全員」の一覧にも出ないので数えない。「連絡あり」なら出るので数える
+        $this->caseOf($stopped, '鈴木さん', CaseStatus::MovedIn);
+        $this->caseOf($stopped, '伊藤さん', CaseStatus::MovedIn)->update(['has_new_contact' => true]);
+        // 停止だけでなく、使えない人はみんな同じ
+        foreach ([UserStatus::Pending, UserStatus::Rejected, UserStatus::Reported] as $status) {
+            $this->caseOf(User::factory()->for($this->sato->company)->create(['status' => $status]), $status->value);
+        }
+        // ほかの会社
+        $this->caseOf(User::factory()->for(Company::factory())->create(['status' => UserStatus::Suspended]), '佐々木さん');
+
+        $count($this->admin, '', 5);
+        $count($this->admin, '?scope=all', 5);
+        // 「全員」の一覧で、「担当者がいません」の印がつく人数と同じ
+        $this->open($this->admin, '?scope=all')->assertInertia(fn (Assert $page) => $page
+            ->where('cases', fn ($rows): bool => $rows->filter(fn (array $row): bool => in_array('no_assignee', $row['reasons'], true))->count() === 5));
+        $count($this->admin, '?q=田中', 0);
+        $count($this->sato, '', 0);
     }
 
     // ホームで直している間に、ほかの人が同じやることを変えていたら、保存しなかった理由を画面に渡す
