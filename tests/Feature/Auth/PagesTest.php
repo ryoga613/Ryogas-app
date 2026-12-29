@@ -37,7 +37,7 @@ class PagesTest extends TestCase
     {
         $this->actingAs(User::factory()->active()->create());
 
-        $this->get('/register')->assertRedirect(route('dashboard', absolute: false));
+        $this->get('/register')->assertRedirect(route('home', absolute: false));
     }
 
     public function test_unverified_user_sees_verify_email_page(): void
@@ -58,7 +58,7 @@ class PagesTest extends TestCase
         }
 
         // ログイン中の画面では捨てない（捨てると、「戻る」のたびにサーバーに聞き直すことになる）
-        $page = $this->actingAs(User::factory()->active()->create())->get('/dashboard')->assertOk()->inertiaPage();
+        $page = $this->actingAs(User::factory()->active()->create())->get('/')->assertOk()->inertiaPage();
         $this->assertTrue($page['encryptHistory']);
         $this->assertFalse($page['clearHistory']);
     }
@@ -70,7 +70,7 @@ class PagesTest extends TestCase
         $this->assertTrue($this->get('/login')->assertOk()->baseResponse->headers->hasCacheControlDirective('no-store'));
 
         $this->actingAs(User::factory()->admin()->create());
-        foreach (['/dashboard', '/settings/members', '/settings/profile'] as $url) {
+        foreach (['/', '/settings/members', '/settings/profile'] as $url) {
             $this->assertTrue($this->get($url)->assertOk()->baseResponse->headers->hasCacheControlDirective('no-store'), $url);
         }
 
@@ -78,14 +78,14 @@ class PagesTest extends TestCase
         $this->assertTrue($this->get('/developer/companies')->assertOk()->baseResponse->headers->hasCacheControlDirective('no-store'));
     }
 
-    // 「/」には画面を置かず、/dashboard へ送る。そこから先は、/dashboard の門番がその人に合った画面へ送る
+    // 「/」（ホーム）を開くと、門番がその人に合った画面へ送る
     public function test_root_leads_each_person_to_their_own_page(): void
     {
         $this->followingRedirects()->get('/')
             ->assertInertia(fn (Assert $page) => $page->component('auth/login'));
 
         $this->actingAs(User::factory()->active()->create())->followingRedirects()->get('/')
-            ->assertInertia(fn (Assert $page) => $page->component('dashboard'));
+            ->assertInertia(fn (Assert $page) => $page->component('home/index'));
 
         $this->actingAs(User::factory()->developer()->create())->followingRedirects()->get('/')
             ->assertInertia(fn (Assert $page) => $page->component('developer/companies'));

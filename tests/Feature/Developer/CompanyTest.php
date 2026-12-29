@@ -45,7 +45,7 @@ class CompanyTest extends TestCase
 
         Notification::assertSentToTimes($admin, CompanyApproved::class, 1);
         $this->assertRecorded('company.approved', $company, $developer);
-        $this->actingAs($admin)->get('/dashboard')->assertOk();
+        $this->actingAs($admin)->get('/')->assertOk();
     }
 
     // メールには会社コードとログインのボタンが入り、会社名に書かれた Markdown のリンクは、ただの文字になる
@@ -172,7 +172,7 @@ class CompanyTest extends TestCase
             ->assertSessionHasNoErrors()->assertInertiaFlash('success', '停止しました。');
         $this->assertSame(CompanyStatus::Suspended, $company->refresh()->status);
         $this->assertRecorded('company.suspended', $company, $developer);
-        $this->actingAs($member->refresh())->get('/dashboard')->assertRedirect(route('pending', absolute: false));
+        $this->actingAs($member->refresh())->get('/')->assertRedirect(route('pending', absolute: false));
 
         $this->actingAs($developer)->post("/developer/companies/{$company->id}/resume")
             ->assertSessionHasNoErrors()->assertInertiaFlash('success', '再開しました。');
@@ -180,7 +180,7 @@ class CompanyTest extends TestCase
         // はじめて承認した日時は、再開しても変わらない
         $this->assertSame('2026-12-01 09:00:00', $company->approved_at?->format('Y-m-d H:i:s'));
         $this->assertRecorded('company.resumed', $company, $developer);
-        $this->actingAs($member->refresh())->get('/dashboard')->assertOk();
+        $this->actingAs($member->refresh())->get('/')->assertOk();
     }
 
     // 停止は利用中だけ、再開は停止中だけ。とくに、承認待ちの会社を「再開」で使えるようにできない

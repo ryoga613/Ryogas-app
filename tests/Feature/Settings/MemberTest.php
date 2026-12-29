@@ -65,7 +65,7 @@ class MemberTest extends TestCase
         $this->assertNotNull($member->approved_at);
         Notification::assertSentToTimes($member, MemberApproved::class, 1);
         $this->assertRecorded('member.approved', $member);
-        $this->actingAs($member)->get('/dashboard')->assertOk();
+        $this->actingAs($member)->get('/')->assertOk();
     }
 
     public function test_member_can_be_approved_as_admin(): void
@@ -135,8 +135,8 @@ class MemberTest extends TestCase
         Notification::assertSentToTimes($developer, MemberReported::class, 1);
         Notification::assertNotSentTo([$stopped, $member], MemberReported::class);
         $this->assertRecorded('member.reported', $member);
-        $this->actingAs($member)->get('/pending')->assertRedirect(route('dashboard', absolute: false));
-        $this->get('/dashboard')->assertRedirect(route('login', absolute: false));
+        $this->actingAs($member)->get('/pending')->assertRedirect(route('home', absolute: false));
+        $this->get('/')->assertRedirect(route('login', absolute: false));
     }
 
     // 承認・報告は承認待ちの人だけ。とくに、使ったことのある人を報告できると、開発者が解除したときに、その人の行が消えてしまう
@@ -171,13 +171,13 @@ class MemberTest extends TestCase
 
         $this->actingAs($this->admin)->post($this->url($member, 'suspend'))->assertInertiaFlash('success', '停止しました。');
         $this->assertRecorded('member.suspended', $member);
-        $this->actingAs($member->refresh())->get('/dashboard')->assertRedirect(route('login', absolute: false));
+        $this->actingAs($member->refresh())->get('/')->assertRedirect(route('login', absolute: false));
         $this->assertGuest();
 
         $this->actingAs($this->admin)->post($this->url($member, 'resume'))->assertInertiaFlash('success', '再開しました。');
         $this->assertRecorded('member.resumed', $member);
         $this->assertSame('2026-12-01 09:00:00', $member->refresh()->approved_at?->format('Y-m-d H:i:s'));
-        $this->actingAs($member)->get('/dashboard')->assertOk();
+        $this->actingAs($member)->get('/')->assertOk();
     }
 
     public function test_role_and_takken_number_can_be_changed(): void

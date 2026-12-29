@@ -7,6 +7,7 @@ use App\Models\CustomerCase;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -18,6 +19,9 @@ use Illuminate\Support\Str;
  */
 final class HomeQuery
 {
+    // 行を開いたときに出す、最近の連絡の数
+    private const MESSAGES = 3;
+
     /**
      * @param  string  $scope  mine：自分の担当だけ / all：会社の全部（管理者だけ。ほかの人が送っても mine と同じ）
      * @param  string|null  $q  呼び名の一部。空なら検索しない
@@ -36,17 +40,31 @@ final class HomeQuery
                 ->whereHas('assignees', fn (Builder $assignees) => $assignees->whereKey($user->id)))
             ->when(
                 $q === '',
-                // 入居済みは終わった案件なので、ふだんは出さない。探したときだけ出す
-                fn (Builder $query) => $query->where('status', '!=', CaseStatus::MovedIn),
+                fn (Builder $query) => $query->where(fn (Builder $query) => self::needsAttention($query, $now)),
                 // % と _ は「何でもよい」という記号なので、前に \ をつけて、ただの文字として探す
                 fn (Builder $query) => $query->where('nickname', 'like', '%'.addcslashes($q, '%_\\').'%'),
             )
-            ->with(['openTodos', 'assignees'])
+            // 連絡は、案件ごとに新しい3件だけを読む
+            ->with(['openTodos', 'assignees', 'messages' => fn (HasMany $messages) => $messages->limit(self::MESSAGES)])
             ->get()
             // toBase：モデルではないもの（HomeCase）を入れるので、ふつうの Collection にする
             ->toBase()
             ->map(fn (CustomerCase $case): HomeCase => HomeCase::from($case, $now))
             ->sortBy(fn (HomeCase $row): array => $row->sortKey())
             ->values();
+    }
+
+    /**
+     * 検索していないときに出す案件。入居済みは終わった案件なので、ふだんは出さない。
+     * ただし、やることの期限が来たか（「入居後の様子を聞く」など）、「連絡あり」のときは、忘れないように出す
+     *
+     * @param  Builder<CustomerCase>  $query
+     */
+    private static function needsAttention(Builder $query, CarbonImmutable $now): void
+    {
+        $query
+            ->where('status', '!=', CaseStatus::MovedIn)
+            ->orWhere('has_new_contact', true)
+            ->orWhereHas('openTodos', fn (Builder $todos) => $todos->where('due_date', '<=', $now->toDateString()));
     }
 }

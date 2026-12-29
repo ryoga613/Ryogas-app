@@ -5,6 +5,7 @@ use App\Http\Controllers\CustomerCaseController;
 use App\Http\Controllers\DeletedCaseController;
 use App\Http\Controllers\Developer\BlockedEmailController;
 use App\Http\Controllers\Developer\CompanyController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\PendingController;
 use App\Http\Controllers\ResendJoinRequestController;
@@ -13,10 +14,6 @@ use App\Http\Controllers\Settings\MemberController;
 use App\Http\Controllers\TodoController;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
-
-// 「/」には画面を置かない。/dashboard の門番が、ログインしていない人はログイン画面へ、開発者は開発者の画面へ送る
-Route::get('/', fn () => redirect()->route('dashboard'))->name('home');
 
 // 会社の画面。これから足す会社の画面（案件・お客さんなど）は、すべてこのグループの中に書く
 // （グループの外に書くと、tests/Feature/RouteProtectionTest.php が落ちる）。
@@ -26,9 +23,8 @@ Route::get('/', fn () => redirect()->route('dashboard'))->name('home');
 // - can-use-app：承認待ち・会社が止まっている人は「承認を待っています」の画面へ、本人が停止中などの人はログアウト
 // - company-member：開発者は、開発者の画面へ
 Route::middleware(['auth', 'verified', 'can-use-app', 'company-member'])->group(function () {
-    Route::get('dashboard', function () {
-        return Inertia::render('dashboard');
-    })->name('dashboard');
+    // ホーム。ログインしていない人はログイン画面へ、開発者は開発者の画面へ、上の門番が送る
+    Route::get('/', HomeController::class)->name('home');
 
     // 案件（お客さん）。登録は、会社の人ならだれでもできる
     Route::get('cases/create', [CustomerCaseController::class, 'create'])->name('cases.create');

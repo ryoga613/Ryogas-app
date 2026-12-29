@@ -335,11 +335,11 @@ class RegisterCompanyTest extends TestCase
   - 自分の設定の画面（プロフィール・パスワード・見た目）：`['auth','can-use-app']`。**会社の設定（Task 10 の社員・会社コード、Task 21〜23 の会社情報・計算ルール・費用・管理会社）は、URL が `settings/…` でも会社の画面のグループに書く**（開発者は会社を持たず、会社の設定を開いても使うものがないため）。verified をつけないのは、使える人がメールアドレスを変えて、まだ確かめていない間も直せるようにするため（承認待ちの社員は can-use-app で /pending へ移るので来ない。打ちまちがえたら参加し直してもらう）
   - `RouteProtectionTest` が全部のルートを見て、許可リスト（ログイン前・ログアウト・メール認証・/pending など）以外に守りのミドルウェアがついているかを確かめる
 - ログインの入口は2つ（このアプリは Fortify を使っていない）。開発者は `/developer/login`（`Developer\LoginController`）だけ、それ以外の人は `/login`（`AuthenticatedSessionController`）だけから入れる。`LoginRequest::authenticate` が、開発者かどうかと `User::canLogIn()`（利用中か承認待ち）を確かめる
-- ログイン後の行き先：開発者 → `/developer/companies`、それ以外 → `/dashboard`（`/` へは Task 20 でホームを作るときに切りかえる）
+- ログイン後の行き先：開発者 → `/developer/companies`、それ以外 → `/`（ホーム）
 - `/pending` に「お問い合わせ：（アドレス）」を出す。アドレスは `config('app.contact_email')`（`.env` の `CONTACT_EMAIL`）。空ならその行は出さない
 - Task 7 で先に作ったもの：`EnsureUserCanUseApp`、`GET /pending`（`auth`・`verified`）、`POST /pending/join-request`、`User::pendingReason()`（`company_suspended` → `member_pending` → `company_pending` の順に見る）
 
-| ログインした人が会社の画面（`/dashboard`）を開く | 結果 |
+| ログインした人が会社の画面（`/`）を開く | 結果 |
 | --- | --- |
 | メール認証がまだ | 確認メールの画面へ |
 | 本人が rejected・reported・suspended（開発者の pending・suspended も） | ログアウトして `/login`、「このアカウントは使えません。会社の管理者に連絡してください。」（開発者は `/developer/login`、「このアカウントは使えません。」） |
@@ -347,7 +347,7 @@ class RegisterCompanyTest extends TestCase
 | 開発者 | `/developer/companies` へ |
 | どちらも active | 開ける |
 
-- [x] **Step 1:** 上の表をテストにする。あわせて：営業・管理者が `/developer/companies` を開くと 403。ログイン中に管理者が停止したら、次のリクエストでログアウトされる。使える人が `/pending` を開くと dashboard へ。開発者は設定の画面を開ける。全部のルートの守りを確かめる
+- [x] **Step 1:** 上の表をテストにする。あわせて：営業・管理者が `/developer/companies` を開くと 403。ログイン中に管理者が停止したら、次のリクエストでログアウトされる。使える人が `/pending` を開くとホームへ。開発者は設定の画面を開ける。全部のルートの守りを確かめる
 - [x] **Step 2:** FAIL → 作る → PASS → コミット「使える人をしぼる」
 
 ### Task 9: 開発者用画面
@@ -575,7 +575,7 @@ class RegisterCompanyTest extends TestCase
   - `UrgencyScore::for(CustomerCase $case, CarbonImmutable $now): int`（`openTodos` を読み込み済みの前提）
   - `UrgencyScore::reasons(CustomerCase $case, CarbonImmutable $now): list<string>`（`overdue`・`new_contact`・`due_today`・`stale`・`no_assignee`。画面の印。`assignees` も読み込み済みの前提）
   - `UrgencyScore::idleDays(CustomerCase $case, CarbonImmutable $now): int`：最後の対応からたった日数（24時間で1日。端数は切り捨て）
-  - `HomeQuery::for(User $user, string $scope = 'mine', ?string $q = null): Collection<HomeCase>`：scope は `mine`・`all`（all は admin だけ。営業が送っても mine）。q がなければ moved\_in を出さない。点数の高い順、同じなら一番早い期限が早い順、期限なしは後ろ。それも同じなら登録した順。q の `%` と `_` は、ただの文字として探す。`no_assignee` は active な担当者が0人のとき（admin の all に出る）
+  - `HomeQuery::for(User $user, string $scope = 'mine', ?string $q = null): Collection<HomeCase>`：scope は `mine`・`all`（all は admin だけ。営業が送っても mine）。q がなければ moved\_in を出さない（期限が今日か過ぎたやることがあるか、「連絡あり」のときは出す）。点数の高い順、同じなら一番早い期限が早い順、期限なしは後ろ。それも同じなら登録した順。q の `%` と `_` は、ただの文字として探す。`no_assignee` は active な担当者が0人のとき（admin の all に出る）
   - `HomeCase`：一覧の1行分（`case`・`urgency`・`reasons`・`nextTodo`・`idleDays`）。計算した値を案件のモデルに足すと、あとで保存したときに「そんな列はない」というエラーになるので、別の入れ物にする
 
 * [x] **Step 1:** テストを書く（保存しない案件を組み立てる `fakeCase()` を `tests/TestCase.php` のメソッドとして置く）：
@@ -589,16 +589,17 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 20: ホームの画面
 
-**Files:** `app/Http/Controllers/HomeController.php`、`resources/js/pages/home/index.tsx`、`resources/js/components/app/case-row.tsx`、Test: `tests/Feature/HomePageTest.php`
+**Files:** `app/Http/Controllers/HomeController.php`、`app/Support/HomePage.php`（画面に渡す項目を選ぶ）、`resources/js/pages/home/index.tsx`、`resources/js/components/app/case-row.tsx`、`resources/js/hooks/{use-home-filter,use-fresh-page}.ts`、Test: `tests/Feature/HomePageTest.php`
 
 **Interfaces:**
 
 - Consumes: `HomeQuery`、Task 17・18 のルート
-- ルート：`GET /`（`?scope=all&q=`）。行を開いたときの中身（やること・最近の連絡3件）は最初の props に入れる
+- ルート：`GET /`（名前は `home`。`?scope=all&q=`）。前の `/dashboard` はなくす。行を開いたときの中身（やること・最近の連絡3件）は最初の props に入れる
+- 「初期費用を計算」「計算する」のボタンは、行き先の画面ができる Task 27 で足す
 - 一覧の下に、今のホームにある「削除したお客さん」のリンクを残す
 
-* [ ] **Step 1:** テスト：`home/index` を返し、cases が田中さんから。営業が `scope=all` を送っても自分の分だけ。案件0件の会社では cases が空
-* [ ] **Step 2:** 画面（03 の 6章）→ PASS。田中さんの期限切れを完了にして並びが変わるのを目で見る。スマホの幅（375px）でも見る → コミット「ホームの画面」
+* [x] **Step 1:** テスト：`home/index` を返し、cases が田中さんから。営業が `scope=all` を送っても自分の分だけ。案件0件の会社では cases が空
+* [x] **Step 2:** 画面（03 の 6章）→ PASS。田中さんの期限切れを完了にして並びが変わるのを目で見る。スマホの幅（375px）でも見る → コミット「ホームの画面」
 
 ## ④ お金と物件
 
@@ -739,6 +740,7 @@ class InitialCostCalculatorTest extends TestCase
 **Interfaces:**
 
 - ルート：`GET /estimates/create?property=&case=`
+- ホーム（Task 20）に、「初期費用を計算」と、開いた行の「計算する」のボタンを足す
 - props：is\_active の保証会社（is\_default が先頭）、固定費用（default\_on の印）、見られる案件の一覧、選ばれた物件と案件、初期の入居日（来月1日）、初期の種類（案件が contract なら final）
 
 * [ ] **Step 1:** テスト：`estimates/create` を返し、props が上のとおり。営業の案件一覧は担当の分だけ
@@ -874,7 +876,7 @@ class InitialCostCalculatorTest extends TestCase
 
 - [ ] ① 土台：Task 1〜5
 - [ ] ② 会社と社員：Task 6〜11
-- [ ] ③ 案件：Task 12〜20
+- [x] ③ 案件：Task 12〜20（Task 18-2 の定型文は、Task 25 のあと）
 - [ ] ④ お金と物件：Task 21〜27（終わったら不動産会社にデモ）
 - [ ] ⑤ 申込みと通知：Task 28〜32
 - [ ] ⑥ v1.0 公開：Task 33〜34

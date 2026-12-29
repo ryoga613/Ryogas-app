@@ -43,7 +43,7 @@ export default function CreateCase({ members, canSeeAllCases }: { members: Membe
     return (
         <AppLayout
             breadcrumbs={[
-                { title: 'ホーム', href: route('dashboard', undefined, false) },
+                { title: 'ホーム', href: route('home', undefined, false) },
                 { title: 'お客さんを登録', href: '' },
             ]}
         >
@@ -83,7 +83,7 @@ export default function CreateCase({ members, canSeeAllCases }: { members: Membe
 
                     <div className="grid grid-cols-2 gap-3">
                         <Button variant="outline" size="lg" asChild>
-                            <Link href={route('dashboard')}>キャンセル</Link>
+                            <Link href={route('home')}>キャンセル</Link>
                         </Button>
                         <SubmitButton processing={processing}>登録する</SubmitButton>
                     </div>

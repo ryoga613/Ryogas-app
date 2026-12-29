@@ -87,7 +87,7 @@ class DeveloperLoginTest extends TestCase
 
         $this->login('/login', $user)->assertSessionHasNoErrors();
         $this->assertAuthenticatedAs($user);
-        $this->get('/dashboard')->assertRedirect(route('pending', absolute: false));
+        $this->get('/')->assertRedirect(route('pending', absolute: false));
     }
 
     // 開発者は active だけ。開発者に会社はないので、「会社の管理者に連絡」は出さない
@@ -120,7 +120,7 @@ class DeveloperLoginTest extends TestCase
 
         $this->login('/login', $user)->assertSessionHasNoErrors();
         $this->assertAuthenticatedAs($user);
-        $this->get('/dashboard')->assertRedirect(route('pending', absolute: false));
+        $this->get('/')->assertRedirect(route('pending', absolute: false));
     }
 
     // 会社の人が開発者の画面を開こうとしたあとにログインしても、403 ではなく会社の画面へ進む。
@@ -131,7 +131,7 @@ class DeveloperLoginTest extends TestCase
 
         foreach (['/developer/companies', '/developer/blocked-emails?page=2'] as $url) {
             $this->get($url);
-            $this->login('/login', $user)->assertRedirect(route('dashboard', absolute: false));
+            $this->login('/login', $user)->assertRedirect(route('home', absolute: false));
             $this->post('/logout');
         }
 
@@ -229,7 +229,7 @@ class DeveloperLoginTest extends TestCase
     public function test_guest_on_developer_page_is_sent_to_developer_login(): void
     {
         $this->get('/developer/blocked-emails')->assertRedirect(route('developer.login', absolute: false));
-        $this->get('/dashboard')->assertRedirect(route('login', absolute: false));
+        $this->get('/')->assertRedirect(route('login', absolute: false));
 
         $this->get('/developer/blocked-emails');
         $this->login('/developer/login', User::factory()->developer()->create())

@@ -23,7 +23,7 @@ class AccessTest extends TestCase
         foreach ([UserStatus::Suspended, UserStatus::Rejected, UserStatus::Reported] as $status) {
             $user = User::factory()->active()->create(['status' => $status]);
 
-            $this->actingAs($user)->get('/dashboard')
+            $this->actingAs($user)->get('/')
                 ->assertRedirect(route('login', absolute: false))
                 ->assertSessionHas('account_error', self::UNUSABLE_MESSAGE);
             $this->assertGuest();
@@ -34,11 +34,11 @@ class AccessTest extends TestCase
     public function test_user_suspended_while_logged_in_is_logged_out_on_next_request(): void
     {
         $user = User::factory()->active()->create();
-        $this->actingAs($user)->get('/dashboard')->assertOk();
+        $this->actingAs($user)->get('/')->assertOk();
 
         $user->forceFill(['status' => UserStatus::Suspended])->save();
 
-        $this->followingRedirects()->get('/dashboard')
+        $this->followingRedirects()->get('/')
             ->assertInertia(fn (Assert $page) => $page->component('auth/login', false)->where('accountError', self::UNUSABLE_MESSAGE));
         $this->assertGuest();
     }
@@ -79,8 +79,8 @@ class AccessTest extends TestCase
     {
         $this->actingAs(User::factory()->developer()->create());
 
-        $this->get('/dashboard')->assertRedirect(route('developer.companies', absolute: false));
-        $this->get('/pending')->assertRedirect(route('dashboard', absolute: false));
+        $this->get('/')->assertRedirect(route('developer.companies', absolute: false));
+        $this->get('/pending')->assertRedirect(route('home', absolute: false));
         $this->get('/developer/companies')->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('developer/companies', false));
     }
@@ -121,7 +121,7 @@ class AccessTest extends TestCase
             ->assertRedirect(route('verification.notice', absolute: false));
     }
 
-    // ログインしたあとの行き先：開発者は開発者の画面、それ以外は dashboard
+    // ログインしたあとの行き先：開発者は開発者の画面、それ以外はホーム
     public function test_login_redirects_by_kind_of_user(): void
     {
         $developer = User::factory()->developer()->create();
@@ -131,14 +131,14 @@ class AccessTest extends TestCase
 
         $sales = User::factory()->active()->create();
         $this->post('/login', ['email' => $sales->email, 'password' => 'password'])
-            ->assertRedirect(route('dashboard', absolute: false));
+            ->assertRedirect(route('home', absolute: false));
     }
 
     // 使える営業・管理者は、会社の画面を開ける
     public function test_active_sales_and_admins_can_open_company_pages(): void
     {
-        $this->actingAs(User::factory()->active()->create())->get('/dashboard')->assertOk();
-        $this->actingAs(User::factory()->admin()->create())->get('/dashboard')->assertOk();
+        $this->actingAs(User::factory()->active()->create())->get('/')->assertOk();
+        $this->actingAs(User::factory()->admin()->create())->get('/')->assertOk();
     }
 
     // 「ログインしたままにする」の印（remember_token）も、ログアウトのときに作り直す。
@@ -147,7 +147,7 @@ class AccessTest extends TestCase
     {
         $user = User::factory()->suspended()->create(['remember_token' => 'old-remember-token']);
 
-        $this->actingAs($user)->get('/dashboard')->assertRedirect(route('login', absolute: false));
+        $this->actingAs($user)->get('/')->assertRedirect(route('login', absolute: false));
 
         $this->assertGuest();
         $this->assertNotSame('old-remember-token', $user->refresh()->remember_token);
@@ -159,7 +159,7 @@ class AccessTest extends TestCase
         $company = Company::factory()->pending()->create();
         $this->actingAs(User::factory()->admin()->create(['company_id' => $company->id]));
 
-        $this->get('/dashboard')->assertRedirect(route('pending', absolute: false));
+        $this->get('/')->assertRedirect(route('pending', absolute: false));
         $this->get('/settings/profile')->assertRedirect(route('pending', absolute: false));
     }
 
@@ -177,7 +177,7 @@ class AccessTest extends TestCase
     {
         // 開発者が会社の画面を開こうとしてログインした → 最後は開発者の画面
         $developer = User::factory()->developer()->create();
-        $this->get('/dashboard')->assertRedirect(route('login', absolute: false));
+        $this->get('/')->assertRedirect(route('login', absolute: false));
         $this->followingRedirects()->post('/developer/login', ['email' => $developer->email, 'password' => 'password'])
             ->assertInertia(fn (Assert $page) => $page->component('developer/companies', false));
         $this->post('/logout');
@@ -186,7 +186,7 @@ class AccessTest extends TestCase
         $sales = User::factory()->active()->create();
         $this->get('/developer/companies')->assertRedirect(route('developer.login', absolute: false));
         $this->post('/login', ['email' => $sales->email, 'password' => 'password'])
-            ->assertRedirect(route('dashboard', absolute: false));
+            ->assertRedirect(route('home', absolute: false));
         $this->get('/developer/companies')->assertForbidden();
     }
 
@@ -207,7 +207,7 @@ class AccessTest extends TestCase
     public function test_only_needed_user_columns_are_sent_to_browser(): void
     {
         $visits = [
-            '/dashboard' => User::factory()->active()->create(),
+            '/' => User::factory()->active()->create(),
             '/pending' => User::factory()->pending()->create(),
             '/developer/companies' => User::factory()->developer()->create(),
         ];

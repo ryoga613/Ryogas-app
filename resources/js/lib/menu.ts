@@ -13,7 +13,7 @@ export function menuFor(user: User): NavItem[] {
         ];
     }
 
-    const home = { title: 'ホーム', url: route('dashboard', undefined, false), icon: LayoutGrid };
+    const home = { title: 'ホーム', url: route('home', undefined, false), icon: LayoutGrid };
 
     if (user.role === 'admin') {
         return [home, { title: '社員', url: route('settings.members', undefined, false), icon: Users }];

@@ -187,6 +187,31 @@ final class CaseDetails
             ->values()->all();
     }
 
+    /** @return array<string, mixed> 終わっていないやること1つ。ホームの一覧（HomePage）でも、同じ形で渡す */
+    public static function openTodo(Todo $todo): array
+    {
+        return [
+            'id' => $todo->id,
+            'title' => $todo->title,
+            'due_on' => DisplayDate::date($todo->due_date),
+            'urgency' => self::todoUrgency($todo),
+            // ここから下は、直すときに使う
+            'due_date' => $todo->due_date?->toDateString(),
+            'is_manual' => $todo->source === TodoSource::Manual,
+            'version' => CaseVersion::todo($todo),
+        ];
+    }
+
+    /** @return 'overdue'|'today'|null 期限の色分け */
+    public static function todoUrgency(Todo $todo): ?string
+    {
+        return match (true) {
+            $todo->due_date?->isToday() => 'today',
+            $todo->due_date?->isPast() => 'overdue',
+            default => null,
+        };
+    }
+
     /** @return array<string, list<array<string, mixed>>> */
     private static function todos(CustomerCase $case): array
     {
@@ -196,20 +221,7 @@ final class CaseDetails
             // 期限の早い順。期限なしは最後
             'openTodos' => $open
                 ->sortBy(fn (Todo $todo): string => ($todo->due_date?->toDateString() ?? '9999-12-31').$todo->id)
-                ->map(fn (Todo $todo): array => [
-                    'id' => $todo->id,
-                    'title' => $todo->title,
-                    'due_on' => DisplayDate::date($todo->due_date),
-                    'urgency' => match (true) {
-                        $todo->due_date?->isToday() => 'today',
-                        $todo->due_date?->isPast() => 'overdue',
-                        default => null,
-                    },
-                    // ここから下は、直すときに使う
-                    'due_date' => $todo->due_date?->toDateString(),
-                    'is_manual' => $todo->source === TodoSource::Manual,
-                    'version' => CaseVersion::todo($todo),
-                ])
+                ->map(self::openTodo(...))
                 ->values()->all(),
             'completedTodos' => $completed
                 ->sortByDesc('completed_at')

@@ -10,6 +10,7 @@ import TodoPanel from '@/components/app/case-details/todo-panel';
 import WishDialog from '@/components/app/case-details/wish-dialog';
 import WishPanel from '@/components/app/case-details/wish-panel';
 import { type Member } from '@/components/app/case-fields/assignee-picker';
+import CaseMark from '@/components/app/case-mark';
 import Heading from '@/components/heading';
 import AppLayout from '@/layouts/app-layout';
 import {
@@ -73,7 +74,7 @@ export default function ShowCase({
     return (
         <AppLayout
             breadcrumbs={[
-                { title: 'ホーム', href: route('dashboard', undefined, false) },
+                { title: 'ホーム', href: route('home', undefined, false) },
                 { title: customerCase.nickname, href: '' },
             ]}
         >
@@ -83,9 +84,7 @@ export default function ShowCase({
                 <div className="space-y-2 text-[15px] [overflow-wrap:anywhere]">
                     <Heading title={customerCase.nickname}>
                         <div className="flex items-center gap-3">
-                            {customerCase.has_new_contact && (
-                                <span className="rounded-[5px] bg-[#f7e7c6] px-2 py-1 text-sm font-bold text-[#68430a]">連絡あり</span>
-                            )}
+                            {customerCase.has_new_contact && <CaseMark color="contact">連絡あり</CaseMark>}
                             <CaseMenu customerCase={customerCase} version={versions.basics} can={can} />
                         </div>
                     </Heading>

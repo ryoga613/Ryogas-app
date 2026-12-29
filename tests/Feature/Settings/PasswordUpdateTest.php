@@ -65,7 +65,7 @@ class PasswordUpdateTest extends TestCase
         // 変える前は、セッションが切れていても、クッキーだけで入れる。
         // 返事にこのクッキーの名前がない＝「消す」という命令も出ていないので、次も入れる
         $this->forgetLogin();
-        $this->withCookie($cookieName, $cookie)->get('/dashboard')->assertOk()->assertCookieMissing($cookieName);
+        $this->withCookie($cookieName, $cookie)->get('/')->assertOk()->assertCookieMissing($cookieName);
 
         $this->put('/settings/password', [
             'current_password' => 'password',
@@ -74,7 +74,7 @@ class PasswordUpdateTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $this->forgetLogin();
-        $this->withCookie($cookieName, $cookie)->get('/dashboard')->assertRedirect(route('login', absolute: false));
+        $this->withCookie($cookieName, $cookie)->get('/')->assertRedirect(route('login', absolute: false));
     }
 
     // パスワードを変えた本人の端末は、ログインしたまま。「ログインしたままにする」のクッキーも新しくなる
@@ -122,7 +122,7 @@ class PasswordUpdateTest extends TestCase
 
         // 開発者は、URL が developer/ で始まらない画面でも、開発者用のログイン画面へ（ふつうのログイン画面からは入れないため）
         foreach ([
-            [$member, '/login', '/dashboard', 'login'],
+            [$member, '/login', '/', 'login'],
             [$developer, '/developer/login', '/developer/companies', 'developer.login'],
             [$developer, '/developer/login', '/settings/password', 'developer.login'],
         ] as [$user, $loginUrl, $page, $loginRoute]) {

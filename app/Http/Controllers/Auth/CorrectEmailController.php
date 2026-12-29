@@ -23,7 +23,7 @@ class CorrectEmailController extends Controller
         // 確認が済んだ人は、ここでは変えられない（プロフィールから変える）。
         // ほぼ同時に別のタブで確認が終わることもあるので、ChangeEmail が読み直した、最新の状態で見る
         if ($user->hasVerifiedEmail()) {
-            return redirect()->intended(route('dashboard', absolute: false));
+            return redirect()->intended(route('home', absolute: false));
         }
 
         // 文は pages/auth/verify-email.tsx にある

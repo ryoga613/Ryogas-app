@@ -18,15 +18,15 @@ class PendingController extends Controller
 
         // 使える人がこの画面を開いたら、ふつうの画面へ
         if ($user->canUseApp()) {
-            return redirect()->route('dashboard');
+            return redirect()->route('home');
         }
 
         $reason = $user->pendingReason();
 
         // 本人が停止・却下・報告された人は、待っても使えるようにならないので、この画面は出さない。
-        // dashboard へ移すと、その入口の can-use-app がログアウトさせて、理由を出す（ログアウトの処理を2か所に書かないため）
+        // ホームへ移すと、その入口の can-use-app がログアウトさせて、理由を出す（ログアウトの処理を2か所に書かないため）
         if ($reason === null) {
-            return redirect()->route('dashboard');
+            return redirect()->route('home');
         }
 
         return Inertia::render('auth/pending', [

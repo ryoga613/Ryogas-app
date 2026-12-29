@@ -46,16 +46,16 @@ class PendingTest extends TestCase
         $company = Company::factory()->create(['status' => CompanyStatus::Suspended, 'name' => 'A不動産']);
         $this->actingAs(User::factory()->active()->create(['company_id' => $company->id]));
 
-        $this->get('/dashboard')->assertRedirect(route('pending', absolute: false));
+        $this->get('/')->assertRedirect(route('pending', absolute: false));
         $this->get('/pending')->assertInertia(fn (Assert $page) => $this->pendingPage($page, 'company_suspended', 'A不動産'));
     }
 
-    // 使える社員が /pending を開くと、dashboard へ移る
-    public function test_users_who_can_use_the_app_are_sent_to_dashboard(): void
+    // 使える社員が /pending を開くと、ホームへ移る
+    public function test_users_who_can_use_the_app_are_sent_to_home(): void
     {
         $this->actingAs(User::factory()->active()->create());
 
-        $this->get('/pending')->assertRedirect(route('dashboard', absolute: false));
+        $this->get('/pending')->assertRedirect(route('home', absolute: false));
     }
 
     // 本人が止められた人は、待っても使えないので、/pending を開いてもログアウトされる

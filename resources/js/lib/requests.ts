@@ -19,8 +19,14 @@ function changeCount(difference: 1 | -1): void {
 }
 
 function runNext(): void {
-    if (sendingCount === 0) {
-        waiting.shift()?.();
+    if (sendingCount !== 0) {
+        return;
+    }
+    waiting.shift()?.();
+    // 今の操作が、何も送らずに終わることがある（もう探さなくてよくなった検索など）。
+    // 送信が終わる合図が来ないので、次が待っていれば、少しあとで自分から動かす
+    if (waiting.length > 0) {
+        setTimeout(runNext);
     }
 }
 

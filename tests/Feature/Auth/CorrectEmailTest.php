@@ -93,7 +93,7 @@ class CorrectEmailTest extends TestCase
         $user = User::factory()->pending()->create(['email' => 'sato@a.test']);
 
         $this->actingAs($user)->patch('/verify-email', ['email' => 'other@a.test'])
-            ->assertRedirect(route('dashboard', absolute: false));
+            ->assertRedirect(route('home', absolute: false));
 
         $this->assertSame('sato@a.test', $user->fresh()->email);
         Notification::assertNothingSent();
@@ -115,7 +115,7 @@ class CorrectEmailTest extends TestCase
             User::query()->whereKey($user->id)->update(['email_verified_at' => null]);
 
             $this->actingAs($user->fresh())->patch('/verify-email', ['email' => $email])
-                ->assertRedirect(route('dashboard', absolute: false));
+                ->assertRedirect(route('home', absolute: false));
 
             $this->assertTrue($user->fresh()->hasVerifiedEmail(), $label);
             $this->assertSame('sato@a.test', $user->fresh()->email, $label);

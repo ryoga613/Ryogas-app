@@ -124,7 +124,7 @@ class DeleteCaseTest extends TestCase
     public function test_assignee_can_delete(): void
     {
         $this->actingAs($this->sales)->delete($this->url())
-            ->assertRedirect(route('dashboard', absolute: false))
+            ->assertRedirect(route('home', absolute: false))
             ->assertInertiaFlash('success', '田中さんを削除しました');
 
         $this->assertSoftDeleted($this->case);
@@ -136,7 +136,7 @@ class DeleteCaseTest extends TestCase
 
     public function test_admin_can_delete(): void
     {
-        $this->actingAs($this->admin)->delete($this->url())->assertRedirect(route('dashboard', absolute: false));
+        $this->actingAs($this->admin)->delete($this->url())->assertRedirect(route('home', absolute: false));
 
         $this->assertSoftDeleted($this->case);
     }

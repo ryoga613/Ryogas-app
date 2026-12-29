@@ -50,7 +50,7 @@ class AuthenticatedSessionController extends Controller
 
         // 開発者はここからは入れない（Developer\LoginController）ので、行き先は会社の画面だけ。
         // 承認待ちの人もいったんここへ移り、その画面の入口（can-use-app）で、承認待ちの画面へ移る
-        return redirect()->intended(route('dashboard', absolute: false));
+        return redirect()->intended(route('home', absolute: false));
     }
 
     /**

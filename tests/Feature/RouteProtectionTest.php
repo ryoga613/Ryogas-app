@@ -21,9 +21,9 @@ use Tests\TestCase;
  */
 class RouteProtectionTest extends TestCase
 {
-    // ログインしていなくても開けるルート（トップ・死活の確認・ログイン・登録・パスワードを忘れたとき）
+    // ログインしていなくても開けるルート（死活の確認・ログイン・登録・パスワードを忘れたとき）
     private const PUBLIC = [
-        'GET /', 'GET up',
+        'GET up',
         // どのルートにも合わない URL（404 の画面を出すだけ）
         'GET {fallbackPlaceholder}', 'POST {fallbackPlaceholder}', 'PUT {fallbackPlaceholder}',
         'PATCH {fallbackPlaceholder}', 'DELETE {fallbackPlaceholder}',
