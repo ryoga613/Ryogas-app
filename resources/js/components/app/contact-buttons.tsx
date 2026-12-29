@@ -42,10 +42,16 @@ export default function ContactButtons({ caseId }: { caseId: string }) {
 
     return (
         <>
-            <Button variant="outline" onClick={() => edit.changeOpen(true)}>
+            {/* 送っている間は開けない。答えが届いてホームの一覧からこのお客さんが外れると、書きかけの文面ごと消えるため */}
+            {/* disabled ではなく aria-disabled：disabled にすると、押したとたんにキーボードの位置がなくなる */}
+            <Button
+                variant="outline"
+                aria-disabled={isSending}
+                className="aria-disabled:opacity-50"
+                onClick={() => !isSending && edit.changeOpen(true)}
+            >
                 連絡あり
             </Button>
-            {/* disabled ではなく aria-disabled：disabled にすると、押したとたんにキーボードの位置がなくなる */}
             <Button variant="outline" aria-disabled={isSending} className="aria-disabled:opacity-50" onClick={recordReply}>
                 返信した
             </Button>

@@ -127,7 +127,7 @@ export default function Home({ today, scope, q, canSeeAll, counts, cases, emptyR
         }
     }, [isDialogGone, status, loadId]);
 
-    useFreshPage(loadId);
+    const isReloading = useFreshPage(loadId);
     // 並びが変わったり、開いていた行がなくなったりしたとき
     useRescueFocus(list, rows.map((row) => row.id).join());
 
@@ -179,7 +179,13 @@ export default function Home({ today, scope, q, canSeeAll, counts, cases, emptyR
                     {emptyReason ? (
                         <EmptyList reason={emptyReason} q={q} hasOthers={canSeeAll && scope === 'mine'} />
                     ) : (
-                        <ul className="border-foreground border-b-border divide-y border-t-2 border-b">
+                        // inert：中を、マウスでもキーボードでも押せなくする。もうすぐ入れ替わる一覧で行やダイアログを開くと、
+                        // 新しい一覧が前の並びのままになったり、行といっしょに、書きかけの文面が消えたりするため。
+                        // delay：すぐ届いたときにちらつかないように、少し待ってから薄くする
+                        <ul
+                            inert={filter.isPending || isReloading}
+                            className="border-foreground border-b-border divide-y border-t-2 border-b transition-opacity inert:opacity-50 inert:delay-300"
+                        >
                             {rows.map((row) => (
                                 <CaseRow key={row.id} customerCase={row} isOpen={openId === row.id} onToggle={() => toggle(row.id)} />
                             ))}
