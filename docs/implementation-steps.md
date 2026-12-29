@@ -44,7 +44,7 @@
 | 会社コード | `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` から4文字-4文字。入力は大文字にして前後の空白を取ってから比べる |
 | 申込み URL の鍵 | `Str::random(40)`。期限は発行時刻 ＋ form\_link\_expire\_days 日 |
 | フォームの回数制限 | throttle:30,1 |
-| 急ぎ順の点数 | 期限切れ +50、連絡あり +40、今日 +30、applying・screening・contract +20、明日 +10、last\_action\_at から3日（72時間）以上 +10。`app/Support/UrgencyScore.php` の定数 |
+| 急ぎ順の点数 | 期限切れ +50、連絡あり +40、今日 +30、applying・screening・contract +20、明日 +10、last\_action\_at から3日（72時間）以上 +10（入居済みはつけない）。`app/Support/UrgencyScore.php` の定数 |
 | 完全削除 | 削除から30日たったもの。毎日 3:00 に `cases:purge` |
 | 未確認の登録 | メール認証が済まないまま、最後に確認メールを送ってから7日たった社員・会社。毎日 3:30 に `registrations:purge-unverified` |
 | バックアップ | 毎日 2:00、14日分 |
@@ -70,7 +70,7 @@
 | app/Actions/Cases/ | 案件・ステータス・内見日・希望条件・担当者・削除・自動のやること・やること・連絡・定型文 |
 | app/Actions/Costs/ | 見積もりの保存・送った記録 |
 | app/Actions/Applications/ | 申込みまわり |
-| app/Support/ | `JoinCode`、`Audit`、`UrgencyScore`、`HomeQuery`、`InitialCostCalculator`、`CostLine`、`CostMessage`、`TemplateMessage`、`ApplicationText` |
+| app/Support/ | `JoinCode`、`Audit`、`UrgencyScore`、`HomeQuery`、`HomeCase`、`InitialCostCalculator`、`CostLine`、`CostMessage`、`TemplateMessage`、`ApplicationText` |
 | app/Policies/ | `UserPolicy`、`CustomerCasePolicy`、`MessagePolicy`、`ApplicationPolicy`、`CostEstimatePolicy` |
 | app/Http/Middleware/ | `EnsureUserCanUseApp`、`EnsureDeveloper` |
 | app/Notifications/ | 6つのメール通知 |
@@ -567,23 +567,25 @@ class RegisterCompanyTest extends TestCase
 
 ### Task 19: 急ぎ順の点数とホームの一覧
 
-**Files:** `app/Support/{UrgencyScore,HomeQuery}.php`、Test: `tests/Unit/UrgencyScoreTest.php`、`tests/Feature/HomeQueryTest.php`
+**Files:** `app/Support/{UrgencyScore,HomeQuery,HomeCase}.php`、Test: `tests/Unit/UrgencyScoreTest.php`、`tests/Feature/HomeQueryTest.php`
 
 **Interfaces:**
 
 - Produces:
   - `UrgencyScore::for(CustomerCase $case, CarbonImmutable $now): int`（`openTodos` を読み込み済みの前提）
-  - `UrgencyScore::reasons(CustomerCase $case, CarbonImmutable $now): list<string>`（`overdue`・`new_contact`・`due_today`・`stale`・`no_assignee`。画面の印）
-  - `HomeQuery::for(User $user, string $scope = 'mine', ?string $q = null): Collection<CustomerCase>`：scope は `mine`・`all`（all は admin だけ。営業が送っても mine）。q がなければ moved\_in を出さない。点数の高い順、同じなら一番早い期限が早い順、期限なしは後ろ。各案件に `urgency`・`reasons`・`nextTodo` を付ける。`no_assignee` は active な担当者が0人のとき（admin の all に出る）
+  - `UrgencyScore::reasons(CustomerCase $case, CarbonImmutable $now): list<string>`（`overdue`・`new_contact`・`due_today`・`stale`・`no_assignee`。画面の印。`assignees` も読み込み済みの前提）
+  - `UrgencyScore::idleDays(CustomerCase $case, CarbonImmutable $now): int`：最後の対応からたった日数（24時間で1日。端数は切り捨て）
+  - `HomeQuery::for(User $user, string $scope = 'mine', ?string $q = null): Collection<HomeCase>`：scope は `mine`・`all`（all は admin だけ。営業が送っても mine）。q がなければ moved\_in を出さない。点数の高い順、同じなら一番早い期限が早い順、期限なしは後ろ。それも同じなら登録した順。q の `%` と `_` は、ただの文字として探す。`no_assignee` は active な担当者が0人のとき（admin の all に出る）
+  - `HomeCase`：一覧の1行分（`case`・`urgency`・`reasons`・`nextTodo`・`idleDays`）。計算した値を案件のモデルに足すと、あとで保存したときに「そんな列はない」というエラーになるので、別の入れ物にする
 
-* [ ] **Step 1:** テストを書く（保存しない案件を組み立てる `fakeCase()` を `tests/TestCase.php` のメソッドとして置く）：
+* [x] **Step 1:** テストを書く（保存しない案件を組み立てる `fakeCase()` を `tests/TestCase.php` のメソッドとして置く）：
   - 期限切れ＋連絡あり＋審査 → 110
   - 完了済みのやることは数えない
   - 12/14 23:30 に期限 12/14 → +30（期限切れではない）
-  - last\_action\_at がちょうど72時間前 → +10、71時間59分前 → 0
+  - last\_action\_at がちょうど72時間前 → +10、71時間59分前 → 0。入居済みは、何日たっても 0
   - 営業は担当の案件だけ、管理者の all は会社全部、moved\_in と削除済みは出ない、q で呼び名の部分一致、シーダーの田中さんが一番上
   - 案件20件でも SQL の回数が変わらない（openTodos・assignees は with で読む）
-* [ ] **Step 2:** FAIL → 作る → PASS → コミット「急ぎ順の点数」
+* [x] **Step 2:** FAIL → 作る → PASS → コミット「急ぎ順の点数」
 
 ### Task 20: ホームの画面
 
